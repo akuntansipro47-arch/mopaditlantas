@@ -163,9 +163,6 @@ export default function VehicleEntryPrint({ id }: VehicleEntryPrintProps) {
                     <td className="border-x border-gray-300 p-2 text-center align-top">{index + 1}</td>
                     <td className="border-x border-gray-300 p-2 align-top">
                       <div className="font-medium text-slate-800">{job.job_types?.job_name}</div>
-                      <div className="text-[9px] text-slate-500 mt-0.5 uppercase tracking-tight">
-                        {job.job_types?.job_group?.replace('_', ' ')}
-                      </div>
                     </td>
                     <td className="border-x border-gray-300 p-2 text-slate-600 italic align-top">{job.notes || '-'}</td>
                     <td className="border-x border-gray-300 p-2 text-right font-medium align-top">
