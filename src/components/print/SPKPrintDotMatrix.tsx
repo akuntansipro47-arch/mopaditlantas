@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { Loader2 } from 'lucide-react';
 import { incrementDocumentPrintCounter } from '@/lib/printCounter';
 import { ensureCanPrintSpk, logSpkPrintActivity } from '@/lib/woPrint';
+import { isSparepartPlaceholderJob } from '@/lib/utils';
 
 function padRight(v: string, len: number) {
   const s = String(v ?? '');
@@ -160,7 +161,8 @@ export default function SPKPrintDotMatrix({ id }: SPKDotProps) {
       line(WIDTH, '='),
     ];
 
-    const jobs = Array.isArray(entry?.vehicle_entry_jobs) ? entry.vehicle_entry_jobs : [];
+    const jobs = (Array.isArray(entry?.vehicle_entry_jobs) ? entry.vehicle_entry_jobs : [])
+      .filter((job: any) => !isSparepartPlaceholderJob(job));
     const parts = Array.isArray(entry?.vehicle_entry_spareparts) ? entry.vehicle_entry_spareparts : [];
 
     const jobLines: string[] = [];

@@ -79,6 +79,17 @@ export function matchesFreeSearch(rawQuery: unknown, parts: unknown[]) {
   return tokens.every((t) => haystack.includes(t));
 }
 
+// Pekerjaan penampung rincian sparepart: tidak perlu dicetak di dokumen
+// (WO/SPK maupun estimasi awal) karena rincian barang sudah tampil di tabel sparepart.
+export function isSparepartPlaceholderJobName(name: unknown) {
+  return normalizeSearchText(name) === 'ganti sparepart ban lainnya';
+}
+
+export function isSparepartPlaceholderJob(job: any) {
+  const name = job?.job_types?.job_name ?? job?.job_name ?? job?.name ?? '';
+  return isSparepartPlaceholderJobName(name);
+}
+
 export function parseLocalizedNumber(value: unknown): number {
   if (typeof value === 'number') return value;
   if (typeof value !== 'string') return 0;

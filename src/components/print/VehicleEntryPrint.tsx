@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDate, isSparepartPlaceholderJob } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
 
 interface VehicleEntryPrintProps {
@@ -67,7 +67,9 @@ export default function VehicleEntryPrint({ id }: VehicleEntryPrintProps) {
     return Number.isFinite(ep) ? ep : 0;
   };
 
-  const totalJobEstimation = entry.vehicle_entry_jobs?.reduce((sum: number, job: any) => {
+  const jobList = (entry.vehicle_entry_jobs || []).filter((job: any) => !isSparepartPlaceholderJob(job));
+
+  const totalJobEstimation = jobList.reduce((sum: number, job: any) => {
     return sum + getJobEstimation(job);
   }, 0) || 0;
 
@@ -157,8 +159,8 @@ export default function VehicleEntryPrint({ id }: VehicleEntryPrintProps) {
                     A. Jasa / Perbaikan
                 </td>
             </tr>
-            {entry.vehicle_entry_jobs && entry.vehicle_entry_jobs.length > 0 ? (
-                entry.vehicle_entry_jobs.map((job: any, index: number) => (
+            {jobList.length > 0 ? (
+                jobList.map((job: any, index: number) => (
                   <tr key={`job-${index}`} className="border-b border-gray-200">
                     <td className="border-x border-gray-300 p-2 text-center align-top">{index + 1}</td>
                     <td className="border-x border-gray-300 p-2 align-top">

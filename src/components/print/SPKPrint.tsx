@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
-import { formatDate } from '@/lib/utils';
+import { formatDate, isSparepartPlaceholderJob } from '@/lib/utils';
 import { incrementDocumentPrintCounter } from '@/lib/printCounter';
 import { ensureCanPrintSpk, logSpkPrintActivity } from '@/lib/woPrint';
 
@@ -178,6 +178,7 @@ export default function PrintSPK({ id }: { id: string }) {
 
   const { wo, entry } = data;
   const isCopy = printCount > 1;
+  const jobList = (entry?.vehicle_entry_jobs || []).filter((job: any) => !isSparepartPlaceholderJob(job));
 
   return (
     <div className="printable-area" style={{ background: '#f3f4f6', minHeight: '100vh' }}>
@@ -327,8 +328,8 @@ export default function PrintSPK({ id }: { id: string }) {
               </tr>
             </thead>
             <tbody>
-              {entry?.vehicle_entry_jobs?.length > 0 ? (
-                entry.vehicle_entry_jobs.map((job: any, index: number) => (
+              {jobList.length > 0 ? (
+                jobList.map((job: any, index: number) => (
                   <tr key={index} style={{ borderBottom: '1px solid #e5e7eb' }}>
                     <td style={{ padding: '12px', textAlign: 'center', fontWeight: 'bold' }}>{index + 1}</td>
                     <td style={{ padding: '12px', fontWeight: 'bold', textTransform: 'uppercase', fontSize: '10px', color: '#6b7280' }}>{job.job_types?.job_group || '-'}</td>

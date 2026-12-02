@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { WOWithDetails } from '@/pages/transactions/WorkOrder';
-import { formatDate } from '@/lib/utils';
+import { formatDate, isSparepartPlaceholderJob } from '@/lib/utils';
 import { Badge } from './badge';
 
 interface PrintSPKProps {
@@ -15,6 +15,7 @@ interface PrintSPKProps {
 const PrintSPK: React.FC<PrintSPKProps> = ({ data, printCount = 1 }) => {
   const { wo, entry } = data;
   const isCopy = printCount > 1;
+  const jobList = (entry?.vehicle_entry_jobs || []).filter((job: any) => !isSparepartPlaceholderJob(job));
 
   return (
     <div className="printable-area p-8 font-sans bg-white text-gray-900 relative">
@@ -95,20 +96,26 @@ const PrintSPK: React.FC<PrintSPKProps> = ({ data, printCount = 1 }) => {
                 </tr>
               </thead>
               <tbody>
-                {entry?.vehicle_entry_jobs?.map((job: any, index: number) => (
-                  <tr key={index} className="border-t">
-                    <td className="p-2">
-                      <Badge variant={job.job_types?.job_group === 'PERBAIKAN' ? 'destructive' : 'secondary'}>
-                        {job.job_types?.job_group}
-                      </Badge>
-                    </td>
-                    <td className="p-2">
-                      {job.job_types?.job_name}
-                      {job.value_only ? ' (N/A)' : ''}
-                    </td>
-                    <td className="p-2 italic text-gray-600">{job.notes || '-'}</td>
+                {jobList.length > 0 ? (
+                  jobList.map((job: any, index: number) => (
+                    <tr key={index} className="border-t">
+                      <td className="p-2">
+                        <Badge variant={job.job_types?.job_group === 'PERBAIKAN' ? 'destructive' : 'secondary'}>
+                          {job.job_types?.job_group}
+                        </Badge>
+                      </td>
+                      <td className="p-2">
+                        {job.job_types?.job_name}
+                        {job.value_only ? ' (N/A)' : ''}
+                      </td>
+                      <td className="p-2 italic text-gray-600">{job.notes || '-'}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr className="border-t">
+                    <td colSpan={3} className="p-4 text-center text-gray-500">Tidak ada detail pekerjaan.</td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
