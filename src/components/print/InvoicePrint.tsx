@@ -15,6 +15,7 @@ type InvoiceData = {
   invoice_date: string;
   due_date?: string | null;
   total_amount?: number | string | null;
+  verification_code?: string | null;
 };
 
 type WorkOrderPrintData = {
@@ -91,6 +92,12 @@ function buildInvoiceQrText(
 
   lines.push('');
   lines.push(`TOTAL: ${formatCurrency(Number(invoice.total_amount || 0))}`);
+
+  if (invoice.verification_code) {
+    lines.push('');
+    lines.push(`KODE VERIFIKASI: ${invoice.verification_code}`);
+    lines.push(`Verifikasi: ${window.location.origin}/verify/factur/${encodeURIComponent(invoice.verification_code)}`);
+  }
 
   return lines.join('\n');
 }
@@ -296,15 +303,21 @@ export default function InvoicePrint({ id }: InvoicePrintProps) {
         <div className="text-[8px] text-gray-500 leading-snug max-w-[75%]">
           <p className="font-bold text-[9px] text-gray-700">VERIFIKASI FAKTUR</p>
           <p>
-            Pindai kode QR di samping untuk melihat detail faktur penjualan ini
-            (nomor invoice, data kendaraan, rincian item, dan total tagihan).
+            Pindai kode QR untuk melihat detail faktur penjualan ini dan memastikan
+            keasliannya. Setiap faktur memiliki kode verifikasi unik yang diterbitkan
+            oleh sistem — bukan faktur palsu.
           </p>
+          {invoice.verification_code && (
+            <p className="mt-1 font-mono font-semibold text-gray-700">
+              Kode: {invoice.verification_code}
+            </p>
+          )}
         </div>
         <div className="text-center shrink-0">
           <div className="bg-white p-1 border border-gray-300 inline-block">
-            <QRCodeSVG value={qrText} size={78} level="M" marginSize={0} />
+            <QRCodeSVG value={qrText} size={82} level="M" marginSize={0} />
           </div>
-          <p className="text-[7px] text-gray-500 mt-0.5">Scan detail faktur</p>
+          <p className="text-[7px] text-gray-500 mt-0.5">Scan untuk verifikasi</p>
         </div>
       </div>
 

@@ -6,6 +6,7 @@ import { Toaster } from "sonner";
 import ProtectedRoute from "@/components/layout/ProtectedRoute";
 import PermissionRoute from "@/components/layout/PermissionRoute";
 import Login from "@/pages/auth/Login";
+import VerifyInvoice from "@/pages/VerifyInvoice";
 import Dashboard from "@/pages/Dashboard";
 import Reports from "@/pages/Reports";
 
@@ -73,6 +74,7 @@ export default function App() {
       <Router>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/verify/factur/:code" element={<VerifyInvoice />} />
           
           <Route element={<ProtectedRoute />}>
             <Route element={<DashboardLayout />}>
