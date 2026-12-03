@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 
 interface InvoicePrintProps {
   id: string;
@@ -47,6 +48,50 @@ type AgencyData = {
   phone?: string | null;
   email?: string | null;
 };
+
+// Isi QR: ringkasan detail faktur penjualan dalam teks yang mudah dibaca
+// saat dipindai (tanpa perlu koneksi ke sistem).
+function buildInvoiceQrText(
+  invoice: InvoiceData,
+  wo: WorkOrderPrintData,
+  billings: BillingData[],
+  agency: AgencyData | null
+) {
+  const vehicle = wo.vehicle_entries?.vehicles;
+  const lines: string[] = [];
+
+  lines.push('FAKTUR PENJUALAN');
+  if (agency?.name) lines.push(agency.name);
+  lines.push(`No. Invoice : ${invoice.invoice_number}`);
+  lines.push(`Tanggal     : ${formatDate(invoice.invoice_date)}`);
+  if (invoice.due_date) lines.push(`Jatuh Tempo : ${formatDate(invoice.due_date)}`);
+  lines.push(`No. WO      : ${wo.wo_number}`);
+  if (wo.vehicle_entries?.nota_dinas_number) {
+    lines.push(`Nota Dinas  : ${wo.vehicle_entries.nota_dinas_number}`);
+  }
+  if (vehicle?.license_plate) lines.push(`No. Polisi  : ${vehicle.license_plate}`);
+  if (vehicle?.brand_type) lines.push(`Merk/Tipe   : ${vehicle.brand_type}`);
+  if (vehicle?.chassis_number) lines.push(`No. Rangka  : ${vehicle.chassis_number}`);
+  if (vehicle?.engine_number) lines.push(`No. Mesin   : ${vehicle.engine_number}`);
+
+  lines.push('');
+  lines.push('RINCIAN:');
+
+  const maxItems = 12;
+  billings.slice(0, maxItems).forEach((item, index) => {
+    lines.push(
+      `${index + 1}. ${item.item_name} | ${item.qty} x ${formatCurrency(Number(item.unit_price))} = ${formatCurrency(Number(item.total_price))}`
+    );
+  });
+  if (billings.length > maxItems) {
+    lines.push(`... +${billings.length - maxItems} item lainnya`);
+  }
+
+  lines.push('');
+  lines.push(`TOTAL: ${formatCurrency(Number(invoice.total_amount || 0))}`);
+
+  return lines.join('\n');
+}
 
 export default function InvoicePrint({ id }: InvoicePrintProps) {
   const [invoice, setInvoice] = useState<InvoiceData | null>(null);
@@ -117,6 +162,7 @@ export default function InvoicePrint({ id }: InvoicePrintProps) {
   if (!invoice || !wo) return <div>Data Invoice tidak ditemukan.</div>;
 
   const totalAmount = Number(invoice.total_amount || 0);
+  const qrText = buildInvoiceQrText(invoice, wo, billings, agency);
 
   return (
     <div className="printable-area p-2 max-w-[215mm] mx-auto bg-white min-h-screen font-sans text-[10px] leading-tight">
@@ -241,6 +287,23 @@ export default function InvoicePrint({ id }: InvoicePrintProps) {
             </tr>
           </tfoot>
         </table>
+      </div>
+
+      {/* QR Verification */}
+      <div className="flex items-start justify-between gap-4 mt-2 mb-1 page-break-inside-avoid">
+        <div className="text-[8px] text-gray-500 leading-snug max-w-[75%]">
+          <p className="font-bold text-[9px] text-gray-700">VERIFIKASI FAKTUR</p>
+          <p>
+            Pindai kode QR di samping untuk melihat detail faktur penjualan ini
+            (nomor invoice, data kendaraan, rincian item, dan total tagihan).
+          </p>
+        </div>
+        <div className="text-center shrink-0">
+          <div className="bg-white p-1 border border-gray-300 inline-block">
+            <QRCodeSVG value={qrText} size={78} level="M" marginSize={0} />
+          </div>
+          <p className="text-[7px] text-gray-500 mt-0.5">Scan detail faktur</p>
+        </div>
       </div>
 
       {/* Footer / Signatures */}
