@@ -79,8 +79,10 @@ function buildInvoiceQrText(
 
   const maxItems = 12;
   billings.slice(0, maxItems).forEach((item, index) => {
+    const name = String(item.item_name || '').trim();
+    const displayName = name.length > 60 ? `${name.slice(0, 57)}...` : name;
     lines.push(
-      `${index + 1}. ${item.item_name} | ${item.qty} x ${formatCurrency(Number(item.unit_price))} = ${formatCurrency(Number(item.total_price))}`
+      `${index + 1}. ${displayName} | ${item.qty} x ${formatCurrency(Number(item.unit_price))} = ${formatCurrency(Number(item.total_price))}`
     );
   });
   if (billings.length > maxItems) {
