@@ -2439,14 +2439,13 @@ export default function VehicleEntryPage() {
                   <TableHead className="w-[120px]">Nota Dinas</TableHead>
                   <TableHead className="w-[120px]">No. WO</TableHead>
                   <TableHead className="w-[140px] text-right">Total Estimasi</TableHead>
-                  <TableHead className="w-[100px]">Proses</TableHead>
-                  <TableHead className="w-[90px]">WO</TableHead>
+                  <TableHead className="w-[120px]">Status</TableHead>
                   <TableHead className="w-[190px] text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredEntries.length === 0 ? (
-                  <TableRow><TableCell colSpan={11} className="text-center py-8">Tidak ada data entry.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={10} className="text-center py-8">Tidak ada data entry.</TableCell></TableRow>
                 ) : (
                   filteredEntries.map((item) => (
                     <TableRow key={item.id}>
@@ -2480,22 +2479,6 @@ export default function VehicleEntryPage() {
                               entryDisplayStatus === 'SELESAI' ? 'bg-gray-100 text-gray-800' : 'bg-blue-100 text-blue-800'
                             }`}>
                               {entryDisplayStatus}
-                            </span>
-                          );
-                        })()}
-                      </TableCell>
-                      <TableCell>
-                        {(() => {
-                          const wo = getWoSummary(item);
-                          if (!wo.woBest) {
-                            return <span className="text-[11px] text-muted-foreground italic">Belum WO</span>;
-                          }
-                          const isDone = wo.woStatus === 'COMPLETED';
-                          return (
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold w-fit ${
-                              isDone ? 'bg-purple-100 text-purple-800' : 'bg-orange-100 text-orange-800'
-                            }`}>
-                              {isDone ? 'Selesai' : 'Proses'}
                             </span>
                           );
                         })()}
