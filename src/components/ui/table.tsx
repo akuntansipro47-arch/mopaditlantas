@@ -5,10 +5,10 @@ const Table = React.forwardRef<
   HTMLTableElement,
   React.HTMLAttributes<HTMLTableElement> & { containerClassName?: string }
 >(({ className, containerClassName, ...props }, ref) => (
-  <div className={cn("relative w-full overflow-x-auto overflow-y-hidden rounded-md touch-pan-x [-webkit-overflow-scrolling:touch]", containerClassName)}>
+  <div className={cn("table-scroll relative w-full max-h-[560px] overflow-auto rounded-md [-webkit-overflow-scrolling:touch]", containerClassName)}>
     <table
       ref={ref}
-      className={cn("w-full min-w-max caption-bottom text-xs sm:min-w-full sm:text-sm", className)}
+      className={cn("w-full min-w-max caption-bottom text-xs sm:min-w-full sm:text-[13px]", className)}
       {...props}
     />
   </div>
@@ -72,7 +72,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-10 px-2 py-2 text-left align-middle text-[11px] font-medium text-slate-500 sm:h-12 sm:px-4 sm:text-sm [&:has([role=checkbox])]:pr-0",
+      "sticky top-0 z-10 h-9 whitespace-nowrap bg-slate-50 px-3 py-1.5 text-left align-middle text-[11px] font-medium text-slate-500 [&:has([role=checkbox])]:pr-0",
       className
     )}
     {...props}
@@ -86,7 +86,7 @@ const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn("p-2 align-middle text-xs sm:p-4 sm:text-sm [&:has([role=checkbox])]:pr-0", className)}
+    className={cn("px-3 py-1.5 align-middle text-[13px] [&:has([role=checkbox])]:pr-0", className)}
     {...props}
   />
 ))

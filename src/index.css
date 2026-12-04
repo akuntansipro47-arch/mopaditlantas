@@ -105,4 +105,13 @@
     top: 0;
     width: 100%;
   }
+
+  /* Tabel data: jangan dipotong saat dicetak */
+  .table-scroll {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .table-scroll thead th {
+    position: static !important;
+  }
 }
