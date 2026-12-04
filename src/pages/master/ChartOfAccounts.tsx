@@ -296,9 +296,9 @@ export default function ChartOfAccounts() {
             <TableCell>{node.category}</TableCell>
             <TableCell>{node.balance_type}</TableCell>
             <TableCell className="text-right">
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" size="icon" onClick={() => handleEdit(node)}><Pencil className="h-4 w-4" /></Button>
-                <Button variant="ghost" size="icon" className="text-red-500" onClick={() => handleDelete(node.id)}><Trash2 className="h-4 w-4" /></Button>
+              <div className="flex items-center justify-end gap-1">
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(node)}><Pencil className="h-3.5 w-3.5" /></Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleDelete(node.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
               </div>
             </TableCell>
           </TableRow>
@@ -321,9 +321,9 @@ export default function ChartOfAccounts() {
       <TableCell>{node.category}</TableCell>
       <TableCell>{node.balance_type}</TableCell>
       <TableCell className="text-right">
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="icon" onClick={() => handleEdit(node)}><Pencil className="h-4 w-4" /></Button>
-          <Button variant="ghost" size="icon" className="text-red-500" onClick={() => handleDelete(node.id)}><Trash2 className="h-4 w-4" /></Button>
+        <div className="flex items-center justify-end gap-1">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(node)}><Pencil className="h-3.5 w-3.5" /></Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleDelete(node.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
         </div>
       </TableCell>
     </TableRow>
@@ -461,15 +461,15 @@ export default function ChartOfAccounts() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
-            <Table>
+            <Table className="[&_td]:px-3 [&_td]:py-1.5 [&_td]:text-[13px] [&_th]:h-9 [&_th]:px-3 [&_th]:text-[11px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[300px]">Kode Akun</TableHead>
+                  <TableHead className="w-[180px]">Kode Akun</TableHead>
                   <TableHead>Nama Akun</TableHead>
-                  <TableHead>Tipe</TableHead>
-                  <TableHead>Kategori</TableHead>
-                  <TableHead>Saldo Normal</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
+                  <TableHead className="w-[120px]">Tipe</TableHead>
+                  <TableHead className="w-[160px]">Kategori</TableHead>
+                  <TableHead className="w-[130px]">Saldo Normal</TableHead>
+                  <TableHead className="w-[90px] text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
