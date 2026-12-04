@@ -1449,33 +1449,35 @@ export default function WorkOrder() {
             ];
 
             return (
-              <div className="space-y-4 text-[13px]">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              <div className="space-y-3 text-[12px]">
+                <div className="grid grid-cols-2 gap-1.5 md:grid-cols-4">
                   {infoItems.map((it) => (
-                    <div key={it.label} className="rounded-md border bg-slate-50/60 px-2.5 py-1.5">
-                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{it.label}</div>
-                      <div className="text-[13px] font-semibold text-slate-800 break-words">{it.value}</div>
+                    <div key={it.label} className="rounded border bg-slate-50/60 px-2 py-1">
+                      <div className="truncate text-[9px] uppercase tracking-wide text-muted-foreground">{it.label}</div>
+                      <div className="truncate text-[11px] font-semibold leading-tight text-slate-800" title={it.value}>
+                        {it.value}
+                      </div>
                     </div>
                   ))}
                 </div>
 
                 <section>
-                  <h4 className="mb-1.5 text-sm font-semibold">Daftar Pekerjaan</h4>
+                  <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Daftar Pekerjaan</h4>
                   {detailJobs.length > 0 ? (
                     <div className="rounded-md border divide-y">
                       {detailJobs.map((job: any, idx: number) => (
-                        <div key={job.id || idx} className="flex items-start justify-between gap-3 px-3 py-1.5">
+                        <div key={job.id || idx} className="flex items-start justify-between gap-3 px-2 py-1">
                           <div className="min-w-0">
                             <div className="font-medium">
                               {job.job_types?.job_name || '-'}
                               {job.value_only ? <span className="ml-1 text-[10px] text-muted-foreground">(N/A)</span> : null}
                             </div>
-                            <div className="text-[11px] leading-tight text-muted-foreground">
+                            <div className="text-[10px] leading-tight text-muted-foreground">
                               {job.job_types?.job_group?.replace('_', ' ') || '-'}
                               {job.notes ? ` • ${job.notes}` : ''}
                             </div>
                           </div>
-                          <div className="whitespace-nowrap text-[12px] font-medium">
+                          <div className="whitespace-nowrap text-[11px] font-medium">
                             {formatCurrency(Number(job.estimated_price || 0) || Number(job.job_types?.selling_price || 0))}
                           </div>
                         </div>
@@ -1487,19 +1489,19 @@ export default function WorkOrder() {
                 </section>
 
                 <section>
-                  <h4 className="mb-1.5 text-sm font-semibold">Sparepart Estimasi</h4>
+                  <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sparepart Estimasi</h4>
                   {detailParts.length > 0 ? (
                     <div className="rounded-md border divide-y">
                       {detailParts.map((part: any, idx: number) => (
-                        <div key={part.id || idx} className="flex items-start justify-between gap-3 px-3 py-1.5">
+                        <div key={part.id || idx} className="flex items-start justify-between gap-3 px-2 py-1">
                           <div className="min-w-0">
                             <div className="font-medium">{part.item_name || '-'}</div>
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="text-[10px] text-muted-foreground">
                               {Number(part.qty || 0)} x {formatCurrency(Number(part.estimated_price || 0))}
                               {part.value_only ? ' • N/A' : ''}
                             </div>
                           </div>
-                          <div className="whitespace-nowrap text-[12px] font-medium">
+                          <div className="whitespace-nowrap text-[11px] font-medium">
                             {formatCurrency(Number(part.total_price || 0))}
                           </div>
                         </div>
@@ -1511,30 +1513,30 @@ export default function WorkOrder() {
                 </section>
 
                 <section>
-                  <h4 className="mb-1.5 text-sm font-semibold">Barang Keluar</h4>
+                  <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Barang Keluar</h4>
                   {detailIssues.length > 0 ? (
                     <div className="space-y-2">
                       {detailIssues.map((issue: any) => (
                         <div key={issue.id} className="rounded-md border">
-                          <div className="flex items-center justify-between gap-2 border-b bg-slate-50/60 px-3 py-1.5">
+                          <div className="flex items-center justify-between gap-2 border-b bg-slate-50/60 px-2 py-1">
                             <span className="font-semibold">{issue.issue_number || 'Barang Keluar'}</span>
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground">
                               {issue.issue_date ? formatDate(issue.issue_date) : '-'}
                             </span>
                           </div>
                           <div className="divide-y">
                             {(issue.items || []).length > 0 ? (
                               issue.items.map((it: any, idx: number) => (
-                                <div key={idx} className="flex items-center justify-between gap-3 px-3 py-1">
+                                <div key={idx} className="flex items-center justify-between gap-3 px-2 py-0.5">
                                   <span className="min-w-0">
                                     {it.goods?.name || '-'}
                                     {it.value_only ? <span className="ml-1 text-[10px] text-muted-foreground">(N/A)</span> : null}
                                   </span>
-                                  <span className="whitespace-nowrap text-[12px] font-medium">{Number(it.quantity || 0)}</span>
+                                  <span className="whitespace-nowrap text-[11px] font-medium">{Number(it.quantity || 0)}</span>
                                 </div>
                               ))
                             ) : (
-                              <div className="px-3 py-1 text-[11px] italic text-muted-foreground">Tidak ada item.</div>
+                              <div className="px-2 py-1 text-[10px] italic text-muted-foreground">Tidak ada item.</div>
                             )}
                           </div>
                         </div>
@@ -1546,20 +1548,20 @@ export default function WorkOrder() {
                 </section>
 
                 <section>
-                  <h4 className="mb-1.5 text-sm font-semibold">Billing & Faktur</h4>
+                  <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Billing & Faktur</h4>
                   {detailBillings.length > 0 ? (
                     <div className="rounded-md border divide-y">
                       {detailBillings.map((b: any, idx: number) => (
-                        <div key={b.id || idx} className="flex items-start justify-between gap-3 px-3 py-1.5">
+                        <div key={b.id || idx} className="flex items-start justify-between gap-3 px-2 py-1">
                           <div className="min-w-0">
                             <div className="font-medium">{b.item_name || '-'}</div>
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="text-[10px] text-muted-foreground">
                               {String(b.item_type || '').toUpperCase() === 'JOB' ? 'Jasa' : 'Part'} • {Number(b.qty || 0)} x{' '}
                               {formatCurrency(Number(b.unit_price || 0))}
                               {b.is_info_only ? ' • Info' : ''}
                             </div>
                           </div>
-                          <div className="whitespace-nowrap text-[12px] font-medium">
+                          <div className="whitespace-nowrap text-[11px] font-medium">
                             {formatCurrency(Number(b.total_price || 0))}
                           </div>
                         </div>
@@ -1570,15 +1572,15 @@ export default function WorkOrder() {
                   )}
 
                   {detailInvoice && (
-                    <div className="mt-2 rounded-md border bg-blue-50/50 px-3 py-2">
+                    <div className="mt-1.5 rounded border bg-blue-50/50 px-2 py-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Faktur Penjualan</div>
-                          <div className="font-semibold">{detailInvoice.invoice_number}</div>
+                          <div className="text-[9px] uppercase tracking-wide text-muted-foreground">Faktur Penjualan</div>
+                          <div className="text-[11px] font-semibold">{detailInvoice.invoice_number}</div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[11px] text-muted-foreground">{invoiceStatus}</div>
-                          <div className="font-bold">{formatCurrency(Number(detailInvoice.total_amount || 0))}</div>
+                          <div className="text-[10px] text-muted-foreground">{invoiceStatus}</div>
+                          <div className="text-[11px] font-bold">{formatCurrency(Number(detailInvoice.total_amount || 0))}</div>
                         </div>
                       </div>
                     </div>
