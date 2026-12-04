@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Eye, Trash2, Play, CheckCircle, RefreshCw, Printer } from 'lucide-react';
+import { Plus, Search, Eye, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import {
@@ -909,100 +909,98 @@ export default function WorkOrder() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>No. WO</TableHead>
-                  <TableHead>Tanggal</TableHead>
-                  <TableHead>Kendaraan</TableHead>
-                  <TableHead>Mekanik</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
+                  <TableHead className="w-[150px]">No. WO</TableHead>
+                  <TableHead className="w-[100px]">Tanggal</TableHead>
+                  <TableHead className="min-w-[200px]">Kendaraan</TableHead>
+                  <TableHead className="w-[150px]">Mekanik</TableHead>
+                  <TableHead className="w-[110px]">Status</TableHead>
+                  <TableHead className="w-[240px] text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredWOs.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-center h-24">Tidak ada data WO.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className="text-center py-8">Tidak ada data WO.</TableCell></TableRow>
                 ) : (
                   filteredWOs.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell className="font-medium">{item.wo_number}</TableCell>
                       <TableCell>{formatDate(item.work_date)}</TableCell>
                       <TableCell>
-                        <div className="flex flex-col">
-                          <span className="font-medium">{item.vehicle_entries?.vehicles?.license_plate}</span>
-                          <span className="text-xs text-muted-foreground">{item.vehicle_entries?.nota_dinas_number}</span>
-                          {(() => {
-                            const ve: any = item.vehicle_entries as any;
-                            const rev = Number(ve?.estimation_revision || 0) || 0;
-                            if (rev <= 0) return null;
-                            const at = ve?.last_estimation_changed_at || null;
-                            const summary = String(ve?.last_estimation_change_summary || '').trim();
-                            const title = [at ? `Tanggal: ${formatDate(at)}` : '', summary ? `Detail: ${summary}` : '']
-                              .filter(Boolean)
-                              .join('\n');
-                            return (
-                              <Badge
-                                variant="secondary"
-                                className="mt-1 w-fit bg-purple-100 text-purple-800 border-transparent"
-                                title={title || undefined}
-                              >
-                                Estimasi berubah ke-{rev}
-                              </Badge>
-                            );
-                          })()}
+                        <div className="leading-tight">
+                          <div className="font-medium">{item.vehicle_entries?.vehicles?.license_plate}</div>
+                          <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <span>{item.vehicle_entries?.nota_dinas_number || '-'}</span>
+                            {(() => {
+                              const ve: any = item.vehicle_entries as any;
+                              const rev = Number(ve?.estimation_revision || 0) || 0;
+                              if (rev <= 0) return null;
+                              const at = ve?.last_estimation_changed_at || null;
+                              const summary = String(ve?.last_estimation_change_summary || '').trim();
+                              const title = [at ? `Tanggal: ${formatDate(at)}` : '', summary ? `Detail: ${summary}` : '']
+                                .filter(Boolean)
+                                .join('\n');
+                              return (
+                                <span className="font-medium text-purple-700" title={title || undefined}>
+                                  • Est. rev {rev}
+                                </span>
+                              );
+                            })()}
+                          </div>
                         </div>
                       </TableCell>
                       <TableCell>{item.mechanics?.name || '-'}</TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
                         <Badge
                           variant={item.status === 'OPEN' ? 'secondary' : item.status === 'IN_PROGRESS' ? 'default' : 'outline'}
                           className={item.status === 'COMPLETED' ? 'bg-green-100 text-green-800 border-transparent' : ''}
                         >
                           {getWorkOrderStatusLabel(item.status)}
                         </Badge>
-                        </div>
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex flex-wrap justify-end gap-2">
+                        <div className="flex items-center justify-end gap-0.5">
                           {item.status === 'OPEN' && (
-                            <Button size="sm" variant="outline" onClick={() => handleStatusChange(item.id, 'IN_PROGRESS')}>
-                              <Play className="h-4 w-4 mr-1" /> Mulai
+                            <Button size="icon" className="h-8 w-8" title="Mulai WO" onClick={() => handleStatusChange(item.id, 'IN_PROGRESS')}>
+                              <Play className="h-4 w-4" />
                             </Button>
                           )}
                           {item.status === 'IN_PROGRESS' && (
-                            <Button size="sm" className="bg-green-600 hover:bg-green-700 h-8" onClick={() => handleCompleteWO(item)}>
-                              <CheckCircle className="h-4 w-4 mr-1" /> Selesai
+                            <Button size="icon" className="h-8 w-8 bg-green-600 hover:bg-green-700" title="Selesaikan WO" onClick={() => handleCompleteWO(item)}>
+                              <CheckCircle className="h-4 w-4" />
                             </Button>
                           )}
                           {item.status === 'COMPLETED' && (
-                            <Button size="sm" variant="outline" className="h-8 bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200" onClick={() => window.open(`/print/surat-jalan/${item.id}`, '_blank')}>
-                              <Printer className="h-4 w-4 mr-1" /> Surat Jalan
+                            <Button size="icon" variant="outline" className="h-8 w-8 bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200" title="Cetak Surat Jalan" onClick={() => window.open(`/print/surat-jalan/${item.id}`, '_blank')}>
+                              <Printer className="h-4 w-4" />
                             </Button>
                           )}
                           {item.status === 'COMPLETED' && (
-                            <Button size="sm" variant="secondary" className="h-8" onClick={() => handleReopenWO(item)}>
-                              <RefreshCw className="h-4 w-4 mr-1" /> Re-open
+                            <Button size="icon" variant="secondary" className="h-8 w-8" title="Re-open WO" onClick={() => handleReopenWO(item)}>
+                              <RefreshCw className="h-4 w-4" />
                             </Button>
                           )}
-                          <Button variant="outline" size="sm" className="h-8" onClick={() => handlePrintSPK(item)} disabled={item.status !== 'IN_PROGRESS' || printingSPKId === item.id}>
-                            <Printer className="h-4 w-4 mr-1" /> SPK
+                          <Button variant="outline" size="icon" className="h-8 w-8" title="Cetak SPK" onClick={() => handlePrintSPK(item)} disabled={item.status !== 'IN_PROGRESS' || printingSPKId === item.id}>
+                            <FileText className="h-4 w-4" />
                           </Button>
-                          <Button variant="outline" size="sm" className="h-8" onClick={() => handlePrintSPKDotMatrix(item)} disabled={item.status !== 'IN_PROGRESS'}>
-                            <Printer className="h-4 w-4 mr-1" /> Dot
+                          <Button variant="outline" size="icon" className="h-8 w-8" title="Cetak SPK (Dot Matrix)" onClick={() => handlePrintSPKDotMatrix(item)} disabled={item.status !== 'IN_PROGRESS'}>
+                            <Printer className="h-4 w-4" />
                           </Button>
                           <Button
                             variant="outline"
-                            size="sm"
-                            className="h-8"
+                            size="icon"
+                            className="h-8 w-8"
+                            title="Edit / Lihat WO"
                             onClick={() => handleEdit(item)}
                             disabled={item.status !== 'IN_PROGRESS'}
                           >
-                            <Eye className="h-4 w-4 mr-1" /> Edit
+                            <Eye className="h-4 w-4" />
                           </Button>
                           {item.status !== 'COMPLETED' && (
                             <Button
                               variant="destructive"
                               size="icon"
                               className="h-8 w-8"
+                              title="Hapus WO"
                               onClick={() => handleDelete(item.id, item.vehicle_entry_id)}
                             >
                               <Trash2 className="h-4 w-4" />
