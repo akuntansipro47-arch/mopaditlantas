@@ -1657,46 +1657,52 @@ export default function GoodsReceipt() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>No. Receipt</TableHead>
-                  <TableHead>Tanggal Terima</TableHead>
-                  <TableHead>No. PO</TableHead>
-                  <TableHead>Supplier</TableHead>
-                  <TableHead>No. WO</TableHead>
-                  <TableHead>Kendaraan</TableHead>
-                  <TableHead>Item Diterima</TableHead>
-                  <TableHead>Catatan</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
+                  <TableHead className="w-[150px]">No. Receipt</TableHead>
+                  <TableHead className="w-[110px]">Tanggal Terima</TableHead>
+                  <TableHead className="w-[140px]">No. PO</TableHead>
+                  <TableHead className="min-w-[160px]">Supplier</TableHead>
+                  <TableHead className="w-[140px]">No. WO</TableHead>
+                  <TableHead className="w-[160px]">Kendaraan</TableHead>
+                  <TableHead className="w-[100px]">Item Diterima</TableHead>
+                  <TableHead className="min-w-[160px]">Catatan</TableHead>
+                  <TableHead className="w-[170px] text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredReceipts.length === 0 ? (
-                  <TableRow><TableCell colSpan={9} className="text-center h-24">Tidak ada riwayat penerimaan pada periode ini.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="text-center py-8">Tidak ada riwayat penerimaan pada periode ini.</TableCell></TableRow>
                 ) : (
                   filteredReceipts.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell className="font-medium">{item.receipt_number}</TableCell>
                       <TableCell>{formatDate(item.receipt_date)}</TableCell>
                       <TableCell>{item.purchase_orders?.po_number}</TableCell>
-                      <TableCell>{item.purchase_orders?.suppliers?.name}</TableCell>
-                      <TableCell>{item.purchase_orders?.work_orders?.wo_number || '-'}</TableCell>
-                      <TableCell>
-                        <div className="font-medium">{item.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.license_plate || '-'}</div>
-                        <div className="text-xs text-gray-500">{item.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.brand_type || '-'}</div>
+                      <TableCell className="max-w-[200px] truncate" title={item.purchase_orders?.suppliers?.name || ''}>
+                        {item.purchase_orders?.suppliers?.name}
                       </TableCell>
-                      <TableCell>{item.items.length} Item</TableCell>
-                      <TableCell>{item.notes || '-'}</TableCell>
+                      <TableCell>{item.purchase_orders?.work_orders?.wo_number || '-'}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <span className="font-medium">{item.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.license_plate || '-'}</span>
+                        <span className="text-[11px] text-gray-500">
+                          {item.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.brand_type
+                            ? ` • ${item.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.brand_type}`
+                            : ''}
+                        </span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">{item.items.length} Item</TableCell>
+                      <TableCell className="max-w-[220px] truncate" title={item.notes || ''}>{item.notes || '-'}</TableCell>
                       <TableCell className="text-right">
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <Button variant="outline" size="icon" onClick={() => window.open(`/print/receive/${item.id}`, '_blank')}>
+                        <div className="flex items-center justify-end gap-0.5">
+                          <Button variant="outline" size="icon" className="h-8 w-8" title="Cetak Penerimaan" onClick={() => window.open(`/print/receive/${item.id}`, '_blank')}>
                             <Printer className="h-4 w-4" />
                           </Button>
-                          <Button variant="outline" size="icon" onClick={() => { setSelectedReceipt(item); setIsDetailOpen(true); }}>
+                          <Button variant="outline" size="icon" className="h-8 w-8" title="Detail Penerimaan" onClick={() => { setSelectedReceipt(item); setIsDetailOpen(true); }}>
                             <Eye className="h-4 w-4" />
                           </Button>
-                          <Button variant="outline" size="icon" onClick={() => handleEditReceipt(item)}>
+                          <Button variant="outline" size="icon" className="h-8 w-8" title="Edit Penerimaan" onClick={() => handleEditReceipt(item)}>
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button variant="destructive" size="icon" onClick={() => handleDeleteReceipt(item)}>
+                          <Button variant="destructive" size="icon" className="h-8 w-8" title="Hapus Penerimaan" onClick={() => handleDeleteReceipt(item)}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
