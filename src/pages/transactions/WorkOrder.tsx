@@ -47,58 +47,115 @@ const normalizeIssueName = (v: any) =>
     .trim()
     .replace(/\s+/g, ' ');
 
+const IN_CHUNK = 80;
+const PAGE_SIZE = 1000;
+
+async function fetchPagedRows(buildQuery: (from: number, to: number) => any): Promise<any[]> {
+  const out: any[] = [];
+  let from = 0;
+  while (from < 50000) {
+    const { data, error } = await buildQuery(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = data || [];
+    out.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+  return out;
+}
+
 // Tandai WO yang masih punya sparepart estimasi belum dikeluarkan (barang keluar).
 // Dipakai untuk menampilkan flag merah sebelum WO di-close.
 async function attachIssuanceFlags(rows: WOWithDetails[]): Promise<WOWithDetails[]> {
-  const woIds = rows.map((r) => String(r.id)).filter(Boolean);
-  if (woIds.length === 0) return rows;
+  const pendingRows = rows.filter((r) => normalizeWorkOrderStatus(r.status) !== 'COMPLETED');
+  const woIds = Array.from(new Set(pendingRows.map((r) => String(r.id)).filter(Boolean)));
+  if (woIds.length === 0) {
+    return rows.map((r) => ({ ...r, issuancePending: false, issuanceMissing: [] }));
+  }
 
   try {
-    const { data: issues, error: issuesError } = await supabase
-      .from('goods_issues')
-      .select('id, work_order_id, items:goods_issue_items(goods_id, quantity, value_only, goods(name))')
-      .in('work_order_id', woIds);
-    if (issuesError) throw issuesError;
+    // 1) Ambil header barang keluar per WO (dipecah agar URL tidak terlalu panjang).
+    const issueRows: any[] = [];
+    for (let i = 0; i < woIds.length; i += IN_CHUNK) {
+      const chunk = woIds.slice(i, i + IN_CHUNK);
+      const part = await fetchPagedRows((from, to) =>
+        supabase
+          .from('goods_issues')
+          .select('id, work_order_id')
+          .in('work_order_id', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
+      );
+      issueRows.push(...part);
+    }
+
+    const issueToWo = new Map<string, string>();
+    issueRows.forEach((issue: any) => {
+      if (issue?.id && issue?.work_order_id) {
+        issueToWo.set(String(issue.id), String(issue.work_order_id));
+      }
+    });
+    const issueIds = Array.from(issueToWo.keys());
+
+    // 2) Ambil item barang keluar.
+    const issuedItems: any[] = [];
+    for (let i = 0; i < issueIds.length; i += IN_CHUNK) {
+      const chunk = issueIds.slice(i, i + IN_CHUNK);
+      const part = await fetchPagedRows((from, to) =>
+        supabase
+          .from('goods_issue_items')
+          .select('id, issue_id, goods_id, quantity, value_only, goods(name)')
+          .in('issue_id', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
+      );
+      issuedItems.push(...part);
+    }
 
     const issuedByWo = new Map<string, { byId: Map<string, number>; byName: Map<string, number> }>();
-    (issues || []).forEach((issue: any) => {
-      const woId = String(issue.work_order_id || '');
+    issuedItems.forEach((item: any) => {
+      if (Boolean(item.value_only)) return;
+      const woId = issueToWo.get(String(item.issue_id)) || '';
       if (!woId) return;
+      const qty = Number(item.quantity || 0);
+      if (!qty) return;
+
       let agg = issuedByWo.get(woId);
       if (!agg) {
         agg = { byId: new Map<string, number>(), byName: new Map<string, number>() };
         issuedByWo.set(woId, agg);
       }
-      (issue.items || []).forEach((item: any) => {
-        if (Boolean(item.value_only)) return;
-        const qty = Number(item.quantity || 0);
-        if (!qty) return;
-        if (item.goods_id) {
-          const key = String(item.goods_id);
-          agg!.byId.set(key, (agg!.byId.get(key) || 0) + qty);
-        }
-        const nameKey = normalizeIssueName(item.goods?.name);
-        if (nameKey) {
-          agg!.byName.set(nameKey, (agg!.byName.get(nameKey) || 0) + qty);
-        }
-      });
+      if (item.goods_id) {
+        const key = String(item.goods_id);
+        agg.byId.set(key, (agg.byId.get(key) || 0) + qty);
+      }
+      const nameKey = normalizeIssueName(item.goods?.name);
+      if (nameKey) {
+        agg.byName.set(nameKey, (agg.byName.get(nameKey) || 0) + qty);
+      }
     });
 
+    // 3) Ambil kebutuhan sparepart dari setiap entry.
     const entryIds = Array.from(
-      new Set(rows.map((r) => (r as any).vehicle_entry_id).filter(Boolean).map((v: any) => String(v)))
+      new Set(pendingRows.map((r) => (r as any).vehicle_entry_id).filter(Boolean).map((v: any) => String(v)))
     );
-    if (entryIds.length === 0) {
-      return rows.map((r) => ({ ...r, issuancePending: false, issuanceMissing: [] }));
+
+    const parts: any[] = [];
+    for (let i = 0; i < entryIds.length; i += IN_CHUNK) {
+      const chunk = entryIds.slice(i, i + IN_CHUNK);
+      const part = await fetchPagedRows((from, to) =>
+        supabase
+          .from('vehicle_entry_spareparts')
+          .select('id, vehicle_entry_id, goods_id, item_name, qty, value_only')
+          .in('vehicle_entry_id', chunk)
+          .order('id', { ascending: true })
+          .range(from, to)
+      );
+      parts.push(...part);
     }
 
-    const { data: parts, error: partsError } = await supabase
-      .from('vehicle_entry_spareparts')
-      .select('vehicle_entry_id, goods_id, item_name, qty, value_only')
-      .in('vehicle_entry_id', entryIds);
-    if (partsError) throw partsError;
-
     const partsByEntry = new Map<string, any[]>();
-    (parts || []).forEach((p: any) => {
+    parts.forEach((p: any) => {
       if (Boolean(p.value_only)) return;
       const key = String(p.vehicle_entry_id || '');
       if (!key) return;
@@ -108,6 +165,10 @@ async function attachIssuanceFlags(rows: WOWithDetails[]): Promise<WOWithDetails
     });
 
     return rows.map((row) => {
+      if (normalizeWorkOrderStatus(row.status) === 'COMPLETED') {
+        return { ...row, issuancePending: false, issuanceMissing: [] };
+      }
+
       const required = partsByEntry.get(String((row as any).vehicle_entry_id || '')) || [];
       if (required.length === 0) {
         return { ...row, issuancePending: false, issuanceMissing: [] };
@@ -249,7 +310,27 @@ export default function WorkOrder() {
         const status = normalizeWorkOrderStatus(row?.status);
         return status === 'UNKNOWN' ? row : { ...row, status };
       });
-      setWos(await attachIssuanceFlags(normalizedRows));
+      const withFlags = await attachIssuanceFlags(normalizedRows);
+
+      // Fallback: bila pengecekan massal gagal, cek per-WO (maks 50) agar flag tetap akurat.
+      const pendingUnchecked = withFlags.filter(
+        (r) => normalizeWorkOrderStatus(r.status) !== 'COMPLETED' && typeof r.issuancePending === 'undefined'
+      );
+      if (pendingUnchecked.length > 0) {
+        await Promise.all(
+          pendingUnchecked.slice(0, 50).map(async (row) => {
+            try {
+              const res = await checkSparepartsIssued(row);
+              row.issuancePending = !res.valid && res.unissued.length > 0;
+              row.issuanceMissing = res.unissued;
+            } catch {
+              // biarkan tanpa flag jika pengecekan juga gagal
+            }
+          })
+        );
+      }
+
+      setWos(withFlags);
     } catch (error: any) {
       toast.error('Gagal mengambil data WO: ' + error.message);
     } finally {
@@ -1089,7 +1170,16 @@ export default function WorkOrder() {
                             </Button>
                           )}
                           {item.status === 'IN_PROGRESS' && (
-                            <Button size="icon" className="h-8 w-8 bg-green-600 hover:bg-green-700" title="Selesaikan WO" onClick={() => handleCompleteWO(item)}>
+                            <Button
+                              size="icon"
+                              className={`h-8 w-8 bg-green-600 hover:bg-green-700 ${item.issuancePending ? 'ring-2 ring-red-500 ring-offset-1' : ''}`}
+                              title={
+                                item.issuancePending
+                                  ? `Barang keluar belum lengkap:\n- ${(item.issuanceMissing || []).join('\n- ')}`
+                                  : 'Selesaikan WO'
+                              }
+                              onClick={() => handleCompleteWO(item)}
+                            >
                               <CheckCircle className="h-4 w-4" />
                             </Button>
                           )}
