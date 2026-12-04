@@ -43,6 +43,7 @@ export default function WorkOrder() {
   const [wos, setWos] = useState<WOWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | 'IN_PROGRESS' | 'COMPLETED'>('ALL');
   const [dateFilter, setDateFilter] = useState({ startDate: getStartOfMonthInputValue(), endDate: toDateInputValue() });
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -701,6 +702,7 @@ export default function WorkOrder() {
   const filteredWOs = wos.filter(w => 
     (w.wo_number.toLowerCase().includes(search.toLowerCase()) ||
       w.vehicle_entries?.vehicles?.license_plate.toLowerCase().includes(search.toLowerCase())) &&
+    (statusFilter === 'ALL' || w.status === statusFilter) &&
     (!dateFilter.startDate || String(w.work_date || '').slice(0, 10) >= dateFilter.startDate) &&
     (!dateFilter.endDate || String(w.work_date || '').slice(0, 10) <= dateFilter.endDate)
   );
@@ -897,6 +899,17 @@ export default function WorkOrder() {
                   onChange={(e) => setDateFilter(prev => ({ ...prev, endDate: e.target.value }))}
                 />
               </div>
+              <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
+                <SelectTrigger className="h-9 w-full sm:w-[160px]">
+                  <SelectValue placeholder="Semua Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Status</SelectItem>
+                  <SelectItem value="OPEN">Open</SelectItem>
+                  <SelectItem value="IN_PROGRESS">Proses</SelectItem>
+                  <SelectItem value="COMPLETED">Selesai</SelectItem>
+                </SelectContent>
+              </Select>
               <div className="relative w-full sm:w-64 sm:min-w-[16rem]">
                 <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input placeholder="Cari No. WO / Nopol..." className="pl-8" value={search} onChange={e => setSearch(e.target.value)} />
