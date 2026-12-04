@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { id as localeID } from 'date-fns/locale';
 import { Loader2, FileDown, Calendar, Search } from 'lucide-react';
 
@@ -26,6 +27,17 @@ type ReportData = {
   status_bayar: string;
   harga_satuan: number;
   total: number;
+};
+
+type SummaryRow = {
+  key: string;
+  name: string;
+  unit: string | null;
+  totalQty: number;
+  lastPrice: number;
+  lastDate: string;
+  lastKey: string;
+  maxPrice: number;
 };
 
 function normalizeText(input: unknown) {
@@ -59,6 +71,10 @@ export default function PurchaseOrderDetailReport() {
   const [exporting, setExporting] = useState(false);
   const [data, setData] = useState<ReportData[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<'detail' | 'summary'>('detail');
+  const [summaryData, setSummaryData] = useState<SummaryRow[]>([]);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryLoaded, setSummaryLoaded] = useState(false);
   const [dateRange, setDateRange] = useState({
     start: getStartOfMonthInputValue(),
     end: toDateInputValue(),
@@ -230,6 +246,108 @@ export default function PurchaseOrderDetailReport() {
     }
   }
 
+  async function fetchSummary() {
+    if (!dateRange?.start || !dateRange?.end) {
+      toast.error('Silakan pilih rentang tanggal terlebih dahulu.');
+      return;
+    }
+
+    setSummaryLoading(true);
+    setSummaryLoaded(true);
+
+    try {
+      const startDate = dateRange.start;
+      const endDate = dateRange.end;
+      const startTs = `${startDate}T00:00:00`;
+      const endTs = `${endDate}T23:59:59.999`;
+      const pageSize = 1000;
+      const allItems: any[] = [];
+      let from = 0;
+
+      // Ambil semua item PO dalam rentang secara bertahap agar tidak terpotong limit.
+      while (true) {
+        const { data: rows, error } = await supabase
+          .from('purchase_order_items')
+          .select(`
+            id,
+            goods_id,
+            line_type,
+            quantity,
+            unit_price,
+            total_price,
+            goods(name, unit),
+            purchase_orders!inner(id, po_date, created_at)
+          `)
+          .or(
+            `and(po_date.gte.${startDate},po_date.lte.${endDate}),and(po_date.is.null,created_at.gte.${startTs},created_at.lte.${endTs})`,
+            { foreignTable: 'purchase_orders' }
+          )
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
+
+        if (error) throw error;
+        const batch = (rows || []) as any[];
+        allItems.push(...batch);
+        if (batch.length < pageSize) break;
+        from += pageSize;
+      }
+
+      const map = new Map<string, SummaryRow>();
+
+      allItems.forEach((item) => {
+        // Summary hanya untuk sparepart (baris jasa tidak dihitung).
+        const lineType = String(item?.line_type || 'PART').toUpperCase();
+        if (lineType === 'JASA') return;
+
+        const name = String(item?.goods?.name || '').trim();
+        if (!name) return;
+
+        const qty = Number(item?.quantity || 0);
+        const price = Number(item?.unit_price || 0);
+        const po = item?.purchase_orders;
+        const dateKey = `${po?.po_date ?? ''}|${po?.created_at ?? ''}`;
+        const key = String(item?.goods_id || name.toLowerCase());
+
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, {
+            key,
+            name,
+            unit: item?.goods?.unit ?? null,
+            totalQty: qty,
+            lastPrice: price,
+            lastDate: String(po?.po_date || po?.created_at || ''),
+            lastKey: dateKey,
+            maxPrice: price,
+          });
+          return;
+        }
+
+        existing.totalQty += qty;
+        existing.maxPrice = Math.max(existing.maxPrice, price);
+
+        // Harga pembelian terakhir = harga dari PO terbaru (po_date, lalu created_at).
+        if (dateKey > existing.lastKey) {
+          existing.lastPrice = price;
+          existing.lastDate = String(po?.po_date || po?.created_at || '');
+          existing.lastKey = dateKey;
+        }
+      });
+
+      const rows = Array.from(map.values()).sort((a, b) =>
+        a.name.localeCompare(b.name, 'id', { sensitivity: 'base' })
+      );
+
+      setSummaryData(rows);
+    } catch (error: any) {
+      console.error('Error fetching purchase summary:', error);
+      toast.error('Gagal memuat summary pembelian: ' + String(error?.message || error));
+      setSummaryData([]);
+    } finally {
+      setSummaryLoading(false);
+    }
+  }
+
   async function fetchAllDataForExport() {
     if (!dateRange?.start || !dateRange?.end) {
       toast.error('Silakan pilih rentang tanggal terlebih dahulu.');
@@ -386,6 +504,62 @@ export default function PurchaseOrderDetailReport() {
     setExporting(false);
   };
 
+  const handleTabChange = (value: string) => {
+    const next = value === 'summary' ? 'summary' : 'detail';
+    setActiveTab(next);
+    if (next === 'summary' && !summaryLoaded && !summaryLoading) {
+      fetchSummary();
+    }
+  };
+
+  const handleShow = () => {
+    fetchData(1);
+    setSummaryData([]);
+    setSummaryLoaded(false);
+    if (activeTab === 'summary') {
+      fetchSummary();
+    }
+  };
+
+  const filteredSummary = useMemo(() => {
+    const q = normalizeText(searchQuery);
+    if (!q) return summaryData;
+    return summaryData.filter((row) => normalizeText(row.name).includes(q));
+  }, [summaryData, searchQuery]);
+
+  const totalSummaryQty = useMemo(() => {
+    return filteredSummary.reduce((acc, row) => acc + row.totalQty, 0);
+  }, [filteredSummary]);
+
+  const handleExportSummary = () => {
+    if (filteredSummary.length === 0) {
+      toast.warning('Tidak ada data summary untuk diekspor.');
+      return;
+    }
+
+    const formattedData = filteredSummary.map((row) => ({
+      'Nama Part': row.name,
+      'Total Qty': row.totalQty,
+      'Satuan': row.unit || '-',
+      'Harga Pembelian Terakhir': row.lastPrice,
+      'Harga Pembelian Tertinggi': row.maxPrice,
+      'Terakhir Dibeli': row.lastDate ? format(parseISO(row.lastDate), 'dd-MM-yyyy') : '-',
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(formattedData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Summary Pembelian');
+    worksheet['!cols'] = [
+      { wch: 40 },
+      { wch: 10 },
+      { wch: 10 },
+      { wch: 24 },
+      { wch: 24 },
+      { wch: 16 },
+    ];
+    XLSX.writeFile(workbook, `Summary_Pembelian_${dateRange.start}_sd_${dateRange.end}.xlsx`);
+  };
+
   const totalPembelian = useMemo(() => {
     return data.reduce((acc, item) => acc + item.total, 0);
   }, [data]);
@@ -421,19 +595,39 @@ export default function PurchaseOrderDetailReport() {
               className="pl-10 w-full"
             />
           </div>
-          <Button onClick={() => fetchData(1)} disabled={loading} className="w-full md:w-auto">
+          <Button onClick={handleShow} disabled={loading} className="w-full md:w-auto">
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Tampilkan
           </Button>
         </div>
       </CardHeader>
       <CardContent>
-        {loading && currentPage === 1 ? (
-          <div className="flex justify-center items-center h-64">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <TabsList>
+              <TabsTrigger value="detail">Rincian (Detail)</TabsTrigger>
+              <TabsTrigger value="summary">Summary Pembelian</TabsTrigger>
+            </TabsList>
+            {activeTab === 'summary' && (
+              <Button
+                onClick={handleExportSummary}
+                variant="outline"
+                size="sm"
+                disabled={summaryLoading || filteredSummary.length === 0}
+              >
+                <FileDown className="mr-2 h-4 w-4" />
+                Ekspor Summary
+              </Button>
+            )}
           </div>
-        ) : (
-          <>
+
+          <TabsContent value="detail">
+            {loading && currentPage === 1 ? (
+              <div className="flex justify-center items-center h-64">
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              </div>
+            ) : (
+              <>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3 text-sm text-muted-foreground">
               <div>
                 Hasil: {data.length} baris{normalizeText(searchQuery).length > 0 ? ' (mode pencarian, ambil max 5000 baris)' : ''}
@@ -532,6 +726,78 @@ export default function PurchaseOrderDetailReport() {
             )}
           </>
         )}
+          </TabsContent>
+
+          <TabsContent value="summary">
+            {summaryLoading ? (
+              <div className="flex justify-center items-center h-64">
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              </div>
+            ) : filteredSummary.length > 0 ? (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3 text-sm text-muted-foreground">
+                  <div>
+                    Jumlah part: {filteredSummary.length}
+                    {normalizeText(searchQuery).length > 0 ? ' (hasil pencarian)' : ''}
+                  </div>
+                  <div className="sm:text-right">Tanggal PO: {dateRange.start} s/d {dateRange.end}</div>
+                </div>
+                <div className="rounded-md border overflow-hidden">
+                  <Table>
+                    <TableHeader className="bg-slate-50">
+                      <TableRow>
+                        <TableHead className="min-w-[280px]">Nama Part</TableHead>
+                        <TableHead className="w-[120px] text-right">Total Qty</TableHead>
+                        <TableHead className="w-[200px] text-right">Harga Pembelian Terakhir</TableHead>
+                        <TableHead className="w-[200px] text-right">Harga Pembelian Tertinggi</TableHead>
+                        <TableHead className="w-[150px]">Terakhir Dibeli</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredSummary.map((row) => (
+                        <TableRow key={row.key}>
+                          <TableCell className="font-medium">{row.name}</TableCell>
+                          <TableCell className="text-right">
+                            {new Intl.NumberFormat('id-ID').format(row.totalQty)}
+                            {row.unit ? (
+                              <span className="text-xs text-muted-foreground ml-1">{row.unit}</span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {new Intl.NumberFormat('id-ID').format(row.lastPrice)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {new Intl.NumberFormat('id-ID').format(row.maxPrice)}
+                          </TableCell>
+                          <TableCell>
+                            {row.lastDate
+                              ? format(parseISO(row.lastDate), 'dd-MM-yy', { locale: localeID })
+                              : '-'}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+                <div className="flex justify-end mt-4">
+                  <div className="text-right font-bold">
+                    <div className="text-sm text-muted-foreground">Total Qty Pembelian</div>
+                    <div className="text-xl">
+                      {new Intl.NumberFormat('id-ID').format(totalSummaryQty)}
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-48 gap-3 text-muted-foreground">
+                <p>Tidak ada data summary untuk rentang tanggal ini.</p>
+                <Button variant="outline" size="sm" onClick={fetchSummary}>
+                  Muat Summary
+                </Button>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   );
