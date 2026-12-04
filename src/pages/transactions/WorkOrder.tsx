@@ -7,7 +7,8 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Eye, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText, AlertTriangle } from 'lucide-react';
+import { Plus, Search, Eye, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText, AlertTriangle, FileDown, Loader2 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import {
@@ -210,6 +211,7 @@ export default function WorkOrder() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [printData, setPrintData] = useState<{ wo: WOWithDetails; entry: any } | null>(null);
   const [printingSPKId, setPrintingSPKId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [spkPrintCount, setSpkPrintCount] = useState<number>(1);
   const printComponentRef = useRef<HTMLDivElement>(null);
   const printingIdRef = useRef<string | null>(null);
@@ -887,6 +889,63 @@ export default function WorkOrder() {
     (!dateFilter.endDate || String(w.work_date || '').slice(0, 10) <= dateFilter.endDate)
   );
 
+  const handleExportExcel = () => {
+    if (filteredWOs.length === 0) {
+      toast.warning('Tidak ada data Work Order untuk diekspor.');
+      return;
+    }
+
+    try {
+      setExporting(true);
+
+      const rows = filteredWOs.map((w) => {
+        const rev = Number((w.vehicle_entries as any)?.estimation_revision || 0) || 0;
+        const issuance =
+          w.status === 'COMPLETED'
+            ? 'Selesai'
+            : w.issuancePending
+              ? `Belum lengkap: ${(w.issuanceMissing || []).join('; ')}`
+              : 'Lengkap';
+
+        return {
+          'No. WO': w.wo_number,
+          'Tanggal': w.work_date ? formatDate(w.work_date) : '-',
+          'No. Polisi': w.vehicle_entries?.vehicles?.license_plate || '-',
+          'Merek/Tipe': w.vehicle_entries?.vehicles?.brand_type || '-',
+          'No. Nota Dinas': w.vehicle_entries?.nota_dinas_number || '-',
+          'Mekanik': w.mechanics?.name || '-',
+          'Spesialisasi': w.mechanics?.specialization || '-',
+          'Status': getWorkOrderStatusLabel(w.status),
+          'Revisi Estimasi': rev > 0 ? `ke-${rev}` : '-',
+          'Barang Keluar': issuance,
+        };
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet['!cols'] = [
+        { wch: 22 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 24 },
+        { wch: 18 },
+        { wch: 22 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 47 },
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Work Order');
+      XLSX.writeFile(workbook, `Data_Work_Order_${dateFilter.startDate}_sd_${dateFilter.endDate}.xlsx`);
+      toast.success('Data Work Order berhasil diekspor.');
+    } catch (e: any) {
+      toast.error('Gagal mengekspor data: ' + String(e?.message || e));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // Picker "Cari Kendaraan Masuk": selain status OPEN di DB, entry juga harus
   // benar-benar belum punya WO. Status PROCESSED di modul Estimasi adalah
   // turunan dari keberadaan WO (bukan status Work Order).
@@ -1094,6 +1153,14 @@ export default function WorkOrder() {
                 <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input placeholder="Cari No. WO / Nopol..." className="pl-8" value={search} onChange={e => setSearch(e.target.value)} />
               </div>
+              <Button
+                variant="outline"
+                onClick={handleExportExcel}
+                disabled={exporting || loading || filteredWOs.length === 0}
+              >
+                {exporting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileDown className="mr-1 h-4 w-4" />}
+                Ekspor Excel
+              </Button>
             </div>
           </div>
         </CardHeader>
