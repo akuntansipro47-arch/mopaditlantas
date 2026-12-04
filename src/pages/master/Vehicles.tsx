@@ -389,7 +389,7 @@ export default function Vehicles() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
-            <Table>
+            <Table className="[&_td]:px-3 [&_td]:py-1.5 [&_td]:text-[13px] [&_th]:h-9 [&_th]:px-3 [&_th]:text-[11px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>No. Polisi</TableHead>
@@ -426,12 +426,12 @@ export default function Vehicles() {
                       <TableCell>{vehicle.chassis_number || '-'}</TableCell>
                       <TableCell>{vehicle.engine_number || '-'}</TableCell>
                       <TableCell className="text-right">
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <Button variant="ghost" size="icon" onClick={() => handleEdit(vehicle)}>
-                            <Pencil className="h-4 w-4" />
+                        <div className="flex flex-wrap items-center justify-end gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(vehicle)}>
+                            <Pencil className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-600 hover:bg-red-50" onClick={() => handleDelete(vehicle.id)}>
-                            <Trash2 className="h-4 w-4" />
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-red-50" onClick={() => handleDelete(vehicle.id)}>
+                            <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
                       </TableCell>
