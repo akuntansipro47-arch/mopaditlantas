@@ -1740,8 +1740,8 @@ export default function VehicleEntryPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Entry Kendaraan Masuk</h2>
-          <p className="mt-1 text-sm text-slate-500">Form entry dan rincian estimasi sekarang lebih nyaman dibuka di mobile/tablet.</p>
+          <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Data Estimasi Kendaraan Masuk</h2>
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">Form entry dan rincian estimasi kendaraan masuk.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button type="button" variant="outline" onClick={handleRefreshPageData} disabled={loading || isRefreshing}>
@@ -1754,7 +1754,7 @@ export default function VehicleEntryPage() {
           </DialogTrigger>
           <DialogContent className="flex max-h-[92vh] max-w-[calc(100vw-1rem)] flex-col p-3 sm:max-w-[700px] sm:p-6 lg:max-w-[980px] xl:max-w-[1200px]">
             <DialogHeader>
-              <DialogTitle>{isEditing ? 'Edit Entry' : 'Entry Kendaraan Masuk'}</DialogTitle>
+              <DialogTitle>{isEditing ? 'Edit Estimasi Kendaraan Masuk' : 'Data Estimasi Kendaraan Masuk'}</DialogTitle>
               <DialogDescription>Catat kendaraan masuk untuk perbaikan/service.</DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
@@ -2401,7 +2401,7 @@ export default function VehicleEntryPage() {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex justify-between items-center mb-4">
-             <CardTitle>Daftar Kendaraan Masuk / Estimasi</CardTitle>
+             <CardTitle className="text-base sm:text-lg">Daftar Kendaraan Masuk / Estimasi</CardTitle>
              <div className="flex gap-2 items-center">
                 <div className="flex items-center gap-2 bg-white border rounded-md px-2 py-1">
                   <span className="text-sm text-gray-500">Periode:</span>
