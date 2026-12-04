@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Eye, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText } from 'lucide-react';
+import { Plus, Search, Eye, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText, AlertTriangle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import {
@@ -36,7 +36,106 @@ type WorkOrderStatus = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED';
 export type WOWithDetails = WO & {
   vehicle_entries: (VehicleEntry & { vehicles: Vehicle | null }) | null;
   mechanics: Mechanic | null;
+  issuancePending?: boolean;
+  issuanceMissing?: string[];
 };
+
+const normalizeIssueName = (v: any) =>
+  String(v ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+
+// Tandai WO yang masih punya sparepart estimasi belum dikeluarkan (barang keluar).
+// Dipakai untuk menampilkan flag merah sebelum WO di-close.
+async function attachIssuanceFlags(rows: WOWithDetails[]): Promise<WOWithDetails[]> {
+  const woIds = rows.map((r) => String(r.id)).filter(Boolean);
+  if (woIds.length === 0) return rows;
+
+  try {
+    const { data: issues, error: issuesError } = await supabase
+      .from('goods_issues')
+      .select('id, work_order_id, items:goods_issue_items(goods_id, quantity, value_only, goods(name))')
+      .in('work_order_id', woIds);
+    if (issuesError) throw issuesError;
+
+    const issuedByWo = new Map<string, { byId: Map<string, number>; byName: Map<string, number> }>();
+    (issues || []).forEach((issue: any) => {
+      const woId = String(issue.work_order_id || '');
+      if (!woId) return;
+      let agg = issuedByWo.get(woId);
+      if (!agg) {
+        agg = { byId: new Map<string, number>(), byName: new Map<string, number>() };
+        issuedByWo.set(woId, agg);
+      }
+      (issue.items || []).forEach((item: any) => {
+        if (Boolean(item.value_only)) return;
+        const qty = Number(item.quantity || 0);
+        if (!qty) return;
+        if (item.goods_id) {
+          const key = String(item.goods_id);
+          agg!.byId.set(key, (agg!.byId.get(key) || 0) + qty);
+        }
+        const nameKey = normalizeIssueName(item.goods?.name);
+        if (nameKey) {
+          agg!.byName.set(nameKey, (agg!.byName.get(nameKey) || 0) + qty);
+        }
+      });
+    });
+
+    const entryIds = Array.from(
+      new Set(rows.map((r) => (r as any).vehicle_entry_id).filter(Boolean).map((v: any) => String(v)))
+    );
+    if (entryIds.length === 0) {
+      return rows.map((r) => ({ ...r, issuancePending: false, issuanceMissing: [] }));
+    }
+
+    const { data: parts, error: partsError } = await supabase
+      .from('vehicle_entry_spareparts')
+      .select('vehicle_entry_id, goods_id, item_name, qty, value_only')
+      .in('vehicle_entry_id', entryIds);
+    if (partsError) throw partsError;
+
+    const partsByEntry = new Map<string, any[]>();
+    (parts || []).forEach((p: any) => {
+      if (Boolean(p.value_only)) return;
+      const key = String(p.vehicle_entry_id || '');
+      if (!key) return;
+      const arr = partsByEntry.get(key) || [];
+      arr.push(p);
+      partsByEntry.set(key, arr);
+    });
+
+    return rows.map((row) => {
+      const required = partsByEntry.get(String((row as any).vehicle_entry_id || '')) || [];
+      if (required.length === 0) {
+        return { ...row, issuancePending: false, issuanceMissing: [] };
+      }
+
+      const agg = issuedByWo.get(String(row.id));
+      const missing: string[] = [];
+
+      required.forEach((part) => {
+        const req = Number(part.qty || 0);
+        if (!(req > 0)) return;
+        const idKey = part.goods_id ? String(part.goods_id) : '';
+        const nameKey = normalizeIssueName(part.item_name);
+        const issuedById = idKey && agg ? Number(agg.byId.get(idKey) || 0) : 0;
+        const issuedByName = nameKey && agg ? Number(agg.byName.get(nameKey) || 0) : 0;
+        const issuedQty = Math.max(issuedById, issuedByName);
+        if (issuedQty < req) {
+          missing.push(`${part.item_name || 'Item'} (butuh ${req}, keluar ${issuedQty})`);
+        }
+      });
+
+      return { ...row, issuancePending: missing.length > 0, issuanceMissing: missing };
+    });
+  } catch (e) {
+    console.warn('Gagal memuat status barang keluar WO:', e);
+    return rows;
+  }
+}
 
 export default function WorkOrder() {
   const { user } = useAuth();
@@ -150,7 +249,7 @@ export default function WorkOrder() {
         const status = normalizeWorkOrderStatus(row?.status);
         return status === 'UNKNOWN' ? row : { ...row, status };
       });
-      setWos(normalizedRows);
+      setWos(await attachIssuanceFlags(normalizedRows));
     } catch (error: any) {
       toast.error('Gagal mengambil data WO: ' + error.message);
     } finally {
@@ -926,7 +1025,7 @@ export default function WorkOrder() {
                   <TableHead className="w-[100px]">Tanggal</TableHead>
                   <TableHead className="min-w-[200px]">Kendaraan</TableHead>
                   <TableHead className="w-[150px]">Mekanik</TableHead>
-                  <TableHead className="w-[110px]">Status</TableHead>
+                  <TableHead className="w-[160px]">Status</TableHead>
                   <TableHead className="w-[240px] text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
@@ -963,12 +1062,24 @@ export default function WorkOrder() {
                       </TableCell>
                       <TableCell>{item.mechanics?.name || '-'}</TableCell>
                       <TableCell>
-                        <Badge
-                          variant={item.status === 'OPEN' ? 'secondary' : item.status === 'IN_PROGRESS' ? 'default' : 'outline'}
-                          className={item.status === 'COMPLETED' ? 'bg-green-100 text-green-800 border-transparent' : ''}
-                        >
-                          {getWorkOrderStatusLabel(item.status)}
-                        </Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant={item.status === 'OPEN' ? 'secondary' : item.status === 'IN_PROGRESS' ? 'default' : 'outline'}
+                            className={item.status === 'COMPLETED' ? 'bg-green-100 text-green-800 border-transparent' : ''}
+                          >
+                            {getWorkOrderStatusLabel(item.status)}
+                          </Badge>
+                          {item.issuancePending && item.status !== 'COMPLETED' && (
+                            <Badge
+                              variant="outline"
+                              className="gap-1 border-red-200 bg-red-50 text-[10px] text-red-700"
+                              title={`Belum dilakukan sebelum close WO:\n- ${(item.issuanceMissing || []).join('\n- ')}`}
+                            >
+                              <AlertTriangle className="h-3 w-3" />
+                              Barang keluar belum
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-0.5">
