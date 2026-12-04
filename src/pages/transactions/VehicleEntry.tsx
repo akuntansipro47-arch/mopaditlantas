@@ -2199,7 +2199,7 @@ export default function VehicleEntryPage() {
 
         {/* Sparepart Detail Dialog */}
         <Dialog open={isSparepartDialogOpen} onOpenChange={setIsSparepartDialogOpen}>
-            <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-[860px]">
+            <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-[900px]">
                 <DialogHeader>
                     <DialogTitle>Input Rincian Sparepart / Ban</DialogTitle>
                     <DialogDescription>
@@ -2211,12 +2211,13 @@ export default function VehicleEntryPage() {
                     <div className="max-h-[50vh] space-y-2 overflow-y-auto pr-1">
                         {tempSpareparts.map((part, idx) => (
                             <div key={idx} className="rounded-md border p-2">
-                                <div className="grid grid-cols-12 items-end gap-2">
-                                    <div className="col-span-12 space-y-1 md:col-span-4">
+                                <div className="flex items-end gap-2">
+                                    <div className="min-w-0 flex-1 space-y-1">
                                         <Label className="text-[11px] text-slate-600">Nama Barang</Label>
                                         <Button
                                             variant="outline"
                                             role="combobox"
+                                            title={part.name || undefined}
                                             className={cn(
                                                 "h-8 w-full justify-between px-2 text-xs font-normal",
                                                 !part.name && "text-muted-foreground"
@@ -2230,7 +2231,12 @@ export default function VehicleEntryPage() {
                                             <Search className="ml-2 h-3 w-3 shrink-0 opacity-50" />
                                         </Button>
                                     </div>
-                                    <div className="col-span-3 space-y-1 md:col-span-1">
+                                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemoveTempSparepart(idx)}>
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                                    <div className="space-y-1">
                                         <Label className="text-[11px] text-slate-600">Qty</Label>
                                         <Input 
                                             type="number" 
@@ -2239,7 +2245,7 @@ export default function VehicleEntryPage() {
                                             className="h-8 text-center"
                                         />
                                     </div>
-                                    <div className="col-span-3 space-y-1 md:col-span-1">
+                                    <div className="space-y-1">
                                         <Label className="text-[11px] text-slate-600">N/A</Label>
                                         <div className="flex h-8 items-center justify-center rounded-md border bg-white">
                                           <Checkbox
@@ -2248,7 +2254,7 @@ export default function VehicleEntryPage() {
                                           />
                                         </div>
                                     </div>
-                                    <div className="col-span-6 space-y-1 md:col-span-2">
+                                    <div className="space-y-1">
                                         <Label className="text-[11px] text-slate-600">Sumber Part</Label>
                                         <Select
                                           value={String(part.sumber_part || 'PO')}
@@ -2262,7 +2268,7 @@ export default function VehicleEntryPage() {
                                           </SelectContent>
                                         </Select>
                                     </div>
-                                    <div className="col-span-6 space-y-1 md:col-span-2">
+                                    <div className="space-y-1">
                                         <Label className="text-[11px] text-slate-600">Harga Pagu</Label>
                                         <Input 
                                             type="number" 
@@ -2278,16 +2284,11 @@ export default function VehicleEntryPage() {
                                             )}
                                         />
                                     </div>
-                                    <div className="col-span-4 space-y-1 md:col-span-1">
+                                    <div className="space-y-1">
                                         <Label className="text-[11px] text-slate-600">Total</Label>
-                                        <div className="flex h-8 items-center justify-end rounded-md border bg-gray-100 px-2 text-[11px] font-bold text-slate-700">
+                                        <div className="flex h-8 items-center justify-end whitespace-nowrap rounded-md border bg-gray-100 px-2 text-[12px] font-bold text-slate-700">
                                           {(part.qty * part.price).toLocaleString('id-ID')}
                                         </div>
-                                    </div>
-                                    <div className="col-span-2 flex justify-end md:col-span-1">
-                                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemoveTempSparepart(idx)}>
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
                                     </div>
                                 </div>
                             </div>
