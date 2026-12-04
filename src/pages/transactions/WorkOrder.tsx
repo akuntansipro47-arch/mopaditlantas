@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Eye, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText, AlertTriangle, FileDown, Loader2 } from 'lucide-react';
+import { Plus, Search, Eye, Pencil, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText, AlertTriangle, FileDown, Loader2 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { formatDate, generateTransactionNumber, getStartOfMonthInputValue, toDateInputValue } from '@/lib/utils';
+import { formatDate, formatCurrency, generateTransactionNumber, getStartOfMonthInputValue, toDateInputValue } from '@/lib/utils';
 import { Badge } from "@/components/ui/badge";
 import { useReactToPrint } from 'react-to-print';
 import PrintSPK from '@/components/ui/PrintSPK';
@@ -212,6 +212,14 @@ export default function WorkOrder() {
   const [printData, setPrintData] = useState<{ wo: WOWithDetails; entry: any } | null>(null);
   const [printingSPKId, setPrintingSPKId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailWo, setDetailWo] = useState<WOWithDetails | null>(null);
+  const [detailJobs, setDetailJobs] = useState<any[]>([]);
+  const [detailParts, setDetailParts] = useState<any[]>([]);
+  const [detailIssues, setDetailIssues] = useState<any[]>([]);
+  const [detailBillings, setDetailBillings] = useState<any[]>([]);
+  const [detailInvoice, setDetailInvoice] = useState<any | null>(null);
   const [spkPrintCount, setSpkPrintCount] = useState<number>(1);
   const printComponentRef = useRef<HTMLDivElement>(null);
   const printingIdRef = useRef<string | null>(null);
@@ -889,6 +897,79 @@ export default function WorkOrder() {
     (!dateFilter.endDate || String(w.work_date || '').slice(0, 10) <= dateFilter.endDate)
   );
 
+  const openDetailWO = async (wo: WOWithDetails) => {
+    setDetailWo(wo);
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetailJobs([]);
+    setDetailParts([]);
+    setDetailIssues([]);
+    setDetailBillings([]);
+    setDetailInvoice(null);
+
+    const entryId = wo.vehicle_entry_id;
+
+    try {
+      const [jobsRes, partsRes, billingsRes, invoiceRes, issuesRes] = await Promise.all([
+        entryId
+          ? supabase
+              .from('vehicle_entry_jobs')
+              .select('*, job_types(job_name, job_group)')
+              .eq('vehicle_entry_id', entryId)
+          : Promise.resolve({ data: [], error: null } as any),
+        entryId
+          ? supabase
+              .from('vehicle_entry_spareparts')
+              .select('*')
+              .eq('vehicle_entry_id', entryId)
+          : Promise.resolve({ data: [], error: null } as any),
+        supabase.from('work_order_billings').select('*').eq('work_order_id', wo.id),
+        supabase.from('sales_invoices').select('*').eq('work_order_id', wo.id).maybeSingle(),
+        supabase
+          .from('goods_issues')
+          .select('id, issue_number, issue_date')
+          .eq('work_order_id', wo.id)
+          .order('issue_date', { ascending: false }),
+      ]);
+
+      if (jobsRes.error) throw jobsRes.error;
+      if (partsRes.error) throw partsRes.error;
+      if (billingsRes.error) throw billingsRes.error;
+      if (invoiceRes.error) throw invoiceRes.error;
+      if (issuesRes.error) throw issuesRes.error;
+
+      let issues = (issuesRes.data || []) as any[];
+      const issueIds = issues.map((i) => i.id).filter(Boolean);
+      if (issueIds.length > 0) {
+        const { data: items, error: itemsError } = await supabase
+          .from('goods_issue_items')
+          .select('issue_id, quantity, value_only, goods(name)')
+          .in('issue_id', issueIds);
+        if (itemsError) throw itemsError;
+
+        const byIssue = new Map<string, any[]>();
+        (items || []).forEach((it: any) => {
+          const key = String(it.issue_id || '');
+          if (!key) return;
+          const arr = byIssue.get(key) || [];
+          arr.push(it);
+          byIssue.set(key, arr);
+        });
+        issues = issues.map((issue) => ({ ...issue, items: byIssue.get(String(issue.id)) || [] }));
+      }
+
+      setDetailJobs(jobsRes.data || []);
+      setDetailParts(partsRes.data || []);
+      setDetailBillings(billingsRes.data || []);
+      setDetailInvoice(invoiceRes.data || null);
+      setDetailIssues(issues);
+    } catch (e: any) {
+      toast.error('Gagal memuat detail WO: ' + String(e?.message || e));
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
   const handleExportExcel = () => {
     if (filteredWOs.length === 0) {
       toast.warning('Tidak ada data Work Order untuk diekspor.');
@@ -1270,12 +1351,22 @@ export default function WorkOrder() {
                             variant="outline"
                             size="icon"
                             className="h-8 w-8"
-                            title="Edit / Lihat WO"
-                            onClick={() => handleEdit(item)}
-                            disabled={item.status !== 'IN_PROGRESS'}
+                            title="Detail proses (estimasi s/d selesai)"
+                            onClick={() => openDetailWO(item)}
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
+                          {item.status === 'IN_PROGRESS' && (
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              className="h-8 w-8"
+                              title="Edit WO"
+                              onClick={() => handleEdit(item)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          )}
                           {item.status !== 'COMPLETED' && (
                             <Button
                               variant="destructive"
@@ -1297,6 +1388,207 @@ export default function WorkOrder() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-[900px] max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Detail Proses WO {detailWo?.wo_number || ''}</DialogTitle>
+            <DialogDescription>
+              {detailWo
+                ? `${detailWo.vehicle_entries?.vehicles?.license_plate || '-'} • ${detailWo.vehicle_entries?.vehicles?.brand_type || '-'} • ${detailWo.vehicle_entries?.entry_number || '-'}`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+
+          {detailLoading ? (
+            <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
+              <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Memuat detail...
+            </div>
+          ) : detailWo ? (() => {
+            const ve: any = detailWo.vehicle_entries || {};
+
+            const entryTotal =
+              (detailJobs || []).reduce(
+                (sum, j) => sum + (Number(j.estimated_price || 0) || Number(j.job_types?.selling_price || 0)),
+                0
+              ) + (detailParts || []).reduce((sum, p) => sum + Number(p.total_price || 0), 0);
+
+            const billingTotal = (detailBillings || [])
+              .filter((b: any) => b?.is_info_only !== true)
+              .reduce((sum, b: any) => sum + Number(b.total_price || 0), 0);
+
+            const invoiceStatus = detailInvoice
+              ? ({ PAID: 'Lunas', PARTIAL: 'Bayar Sebagian', UNPAID: 'Belum Lunas' } as any)[
+                  String(detailInvoice.status || '').toUpperCase()
+                ] || detailInvoice.status || '-'
+              : '-';
+
+            const infoItems: { label: string; value: string }[] = [
+              { label: 'No. Entry', value: ve.entry_number || '-' },
+              { label: 'Tgl Masuk', value: ve.entry_date ? formatDate(ve.entry_date) : '-' },
+              { label: 'Est. Selesai', value: ve.estimated_finish_date ? formatDate(ve.estimated_finish_date) : '-' },
+              { label: 'Group', value: ve.service_group?.replace('_', ' ') || ve.vehicle_type || '-' },
+              { label: 'Nota Dinas', value: ve.nota_dinas_number || '-' },
+              { label: 'Total Estimasi', value: formatCurrency(entryTotal) },
+              {
+                label: 'Revisi Estimasi',
+                value:
+                  Number(ve.estimation_revision || 0) > 0
+                    ? `ke-${Number(ve.estimation_revision)}${ve.last_estimation_changed_at ? ` • ${formatDate(ve.last_estimation_changed_at)}` : ''}`
+                    : '-',
+              },
+              { label: 'No. WO', value: detailWo.wo_number || '-' },
+              { label: 'Tgl WO', value: detailWo.work_date ? formatDate(detailWo.work_date) : '-' },
+              { label: 'Mekanik', value: detailWo.mechanics?.name || '-' },
+              { label: 'Status', value: getWorkOrderStatusLabel(detailWo.status) },
+              { label: 'Selesai Pada', value: (detailWo as any).completed_at ? formatDate((detailWo as any).completed_at) : '-' },
+              { label: 'Total Billing', value: formatCurrency(billingTotal) },
+              { label: 'No. Faktur', value: detailInvoice?.invoice_number || '-' },
+              { label: 'Status Faktur', value: invoiceStatus },
+              { label: 'Total Faktur', value: detailInvoice ? formatCurrency(Number(detailInvoice.total_amount || 0)) : '-' },
+            ];
+
+            return (
+              <div className="space-y-4 text-[13px]">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {infoItems.map((it) => (
+                    <div key={it.label} className="rounded-md border bg-slate-50/60 px-2.5 py-1.5">
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{it.label}</div>
+                      <div className="text-[13px] font-semibold text-slate-800 break-words">{it.value}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <section>
+                  <h4 className="mb-1.5 text-sm font-semibold">Daftar Pekerjaan</h4>
+                  {detailJobs.length > 0 ? (
+                    <div className="rounded-md border divide-y">
+                      {detailJobs.map((job: any, idx: number) => (
+                        <div key={job.id || idx} className="flex items-start justify-between gap-3 px-3 py-1.5">
+                          <div className="min-w-0">
+                            <div className="font-medium">
+                              {job.job_types?.job_name || '-'}
+                              {job.value_only ? <span className="ml-1 text-[10px] text-muted-foreground">(N/A)</span> : null}
+                            </div>
+                            <div className="text-[11px] leading-tight text-muted-foreground">
+                              {job.job_types?.job_group?.replace('_', ' ') || '-'}
+                              {job.notes ? ` • ${job.notes}` : ''}
+                            </div>
+                          </div>
+                          <div className="whitespace-nowrap text-[12px] font-medium">
+                            {formatCurrency(Number(job.estimated_price || 0) || Number(job.job_types?.selling_price || 0))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs italic text-muted-foreground">Tidak ada pekerjaan.</p>
+                  )}
+                </section>
+
+                <section>
+                  <h4 className="mb-1.5 text-sm font-semibold">Sparepart Estimasi</h4>
+                  {detailParts.length > 0 ? (
+                    <div className="rounded-md border divide-y">
+                      {detailParts.map((part: any, idx: number) => (
+                        <div key={part.id || idx} className="flex items-start justify-between gap-3 px-3 py-1.5">
+                          <div className="min-w-0">
+                            <div className="font-medium">{part.item_name || '-'}</div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {Number(part.qty || 0)} x {formatCurrency(Number(part.estimated_price || 0))}
+                              {part.value_only ? ' • N/A' : ''}
+                            </div>
+                          </div>
+                          <div className="whitespace-nowrap text-[12px] font-medium">
+                            {formatCurrency(Number(part.total_price || 0))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs italic text-muted-foreground">Tidak ada sparepart.</p>
+                  )}
+                </section>
+
+                <section>
+                  <h4 className="mb-1.5 text-sm font-semibold">Barang Keluar</h4>
+                  {detailIssues.length > 0 ? (
+                    <div className="space-y-2">
+                      {detailIssues.map((issue: any) => (
+                        <div key={issue.id} className="rounded-md border">
+                          <div className="flex items-center justify-between gap-2 border-b bg-slate-50/60 px-3 py-1.5">
+                            <span className="font-semibold">{issue.issue_number || 'Barang Keluar'}</span>
+                            <span className="text-[11px] text-muted-foreground">
+                              {issue.issue_date ? formatDate(issue.issue_date) : '-'}
+                            </span>
+                          </div>
+                          <div className="divide-y">
+                            {(issue.items || []).length > 0 ? (
+                              issue.items.map((it: any, idx: number) => (
+                                <div key={idx} className="flex items-center justify-between gap-3 px-3 py-1">
+                                  <span className="min-w-0">
+                                    {it.goods?.name || '-'}
+                                    {it.value_only ? <span className="ml-1 text-[10px] text-muted-foreground">(N/A)</span> : null}
+                                  </span>
+                                  <span className="whitespace-nowrap text-[12px] font-medium">{Number(it.quantity || 0)}</span>
+                                </div>
+                              ))
+                            ) : (
+                              <div className="px-3 py-1 text-[11px] italic text-muted-foreground">Tidak ada item.</div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs italic text-red-600">Belum ada barang keluar untuk WO ini.</p>
+                  )}
+                </section>
+
+                <section>
+                  <h4 className="mb-1.5 text-sm font-semibold">Billing & Faktur</h4>
+                  {detailBillings.length > 0 ? (
+                    <div className="rounded-md border divide-y">
+                      {detailBillings.map((b: any, idx: number) => (
+                        <div key={b.id || idx} className="flex items-start justify-between gap-3 px-3 py-1.5">
+                          <div className="min-w-0">
+                            <div className="font-medium">{b.item_name || '-'}</div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {String(b.item_type || '').toUpperCase() === 'JOB' ? 'Jasa' : 'Part'} • {Number(b.qty || 0)} x{' '}
+                              {formatCurrency(Number(b.unit_price || 0))}
+                              {b.is_info_only ? ' • Info' : ''}
+                            </div>
+                          </div>
+                          <div className="whitespace-nowrap text-[12px] font-medium">
+                            {formatCurrency(Number(b.total_price || 0))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs italic text-muted-foreground">Belum ada billing.</p>
+                  )}
+
+                  {detailInvoice && (
+                    <div className="mt-2 rounded-md border bg-blue-50/50 px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Faktur Penjualan</div>
+                          <div className="font-semibold">{detailInvoice.invoice_number}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[11px] text-muted-foreground">{invoiceStatus}</div>
+                          <div className="font-bold">{formatCurrency(Number(detailInvoice.total_amount || 0))}</div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </div>
+            );
+          })() : null}
+        </DialogContent>
+      </Dialog>
 
       <div className="printable-area" style={{ position: 'absolute', left: '-100000px', top: 0 }} aria-hidden="true">
         {printData && (
