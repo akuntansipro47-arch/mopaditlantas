@@ -93,6 +93,8 @@ export default function PurchaseOrderV2() {
     estimated_name?: string;
     locked_unit_price?: boolean;
     from_work_order?: boolean;
+    part_source?: string;
+    source_locked?: boolean;
   }[]>([{ line_type: 'PART', goods_id: '', job_type_id: '', service_name: '', brand: '', quantity: 1, unit_price: 0 }]);
 
   const [woDuplicateMap, setWoDuplicateMap] = useState<Record<string, any[]>>({});
@@ -319,12 +321,13 @@ export default function PurchaseOrderV2() {
         const { error } = await supabase.from(table as any).select(column as any).limit(1);
         return !error;
       };
-      const [supportsJobEstimated, supportsJobValueOnly, supportsPartGoodsId, supportsPartItemCode, supportsPartValueOnly] = await Promise.all([
+      const [supportsJobEstimated, supportsJobValueOnly, supportsPartGoodsId, supportsPartItemCode, supportsPartValueOnly, supportsPartSumber] = await Promise.all([
         supportsColumn('vehicle_entry_jobs', 'estimated_price'),
         supportsColumn('vehicle_entry_jobs', 'value_only'),
         supportsColumn('vehicle_entry_spareparts', 'goods_id'),
         supportsColumn('vehicle_entry_spareparts', 'item_code'),
         supportsColumn('vehicle_entry_spareparts', 'value_only'),
+        supportsColumn('vehicle_entry_spareparts', 'sumber_part'),
       ]);
 
       if (!supportsPartValueOnly && !valueOnlyWarnedRef.current) {
@@ -345,6 +348,7 @@ export default function PurchaseOrderV2() {
       if (supportsPartGoodsId) partCols.unshift('goods_id');
       if (supportsPartItemCode) partCols.unshift('item_code');
       if (supportsPartValueOnly) partCols.push('value_only');
+      if (supportsPartSumber) partCols.push('sumber_part');
 
       const { data: w, error: wErr } = await supabase
         .from('work_orders')
@@ -536,6 +540,8 @@ export default function PurchaseOrderV2() {
         const byNameExact = goodsList.find((g: any) => normalizeText(String(g.name || '')) === normalizeText(String(p.item_name || '')));
         const gid = String(p?.goods_id || '') || String(byCode?.id || '');
         const finalGid = gid || String(byNameExact?.id || '');
+        const sumberPart = String((p as any)?.sumber_part || 'PO').toUpperCase();
+        const sourceLocked = sumberPart === 'STOK_GUDANG' || sumberPart === 'SUPPLY';
         return {
           line_type: 'PART' as const,
           goods_id: finalGid || '',
@@ -546,7 +552,9 @@ export default function PurchaseOrderV2() {
           unit_price: '',
           estimated_name: p.item_name ? String(p.item_name) : '',
           from_work_order: true,
-          locked_unit_price: false,
+          locked_unit_price: sourceLocked,
+          part_source: sumberPart,
+          source_locked: sourceLocked,
         };
       })
       .filter((x: any) => Boolean(x.goods_id) || Boolean(x.estimated_name));
@@ -666,15 +674,22 @@ export default function PurchaseOrderV2() {
       setPoType(po.work_order_id ? 'WO' : 'STOCK');
       
       if (items && items.length > 0) {
-        const mapped = items.map((i: any) => ({
-          line_type: (i.line_type || (i.goods_id ? 'PART' : i.job_type_id ? 'JASA' : 'PART')) as any,
-          goods_id: i.goods_id || '',
-          job_type_id: i.job_type_id || '',
-          service_name: i.service_name || '',
-          brand: i.brand || '',
-          quantity: i.quantity,
-          unit_price: i.unit_price || 0
-        }));
+        const mapped = items.map((i: any) => {
+          const sumberPart = String((i as any).part_source || '').toUpperCase();
+          const sourceLocked = sumberPart === 'STOK_GUDANG' || sumberPart === 'SUPPLY';
+          return {
+            line_type: (i.line_type || (i.goods_id ? 'PART' : i.job_type_id ? 'JASA' : 'PART')) as any,
+            goods_id: i.goods_id || '',
+            job_type_id: i.job_type_id || '',
+            service_name: i.service_name || '',
+            brand: i.brand || '',
+            quantity: i.quantity,
+            unit_price: i.unit_price || 0,
+            part_source: sumberPart,
+            source_locked: sourceLocked,
+            locked_unit_price: sourceLocked,
+          };
+        });
         setPoItems(mapped as any);
         setOriginalEditItems(mapped as any);
         if (!readOnly && hasReturn && po.status !== 'RETURNED_FULL' && po.status !== 'CANCELLED') {
@@ -887,28 +902,40 @@ export default function PurchaseOrderV2() {
 
       // Insert Items (for both Create and Update)
       if (targetPoId) {
-        const itemsPayload = poItems.map((item: any) => ({
-          po_id: targetPoId,
-          line_type: item.line_type || (item.goods_id ? 'PART' : item.job_type_id ? 'JASA' : 'PART'),
-          goods_id: (item.line_type || 'PART') === 'JASA' ? null : item.goods_id,
-          job_type_id: (item.line_type || 'PART') === 'JASA' ? item.job_type_id : null,
-          service_name:
-            (item.line_type || 'PART') === 'JASA'
-              ? (item.service_name || '')
-              : String(
-                  item.estimated_name ||
-                    goodsList.find((g: any) => String(g.id) === String(item.goods_id))?.name ||
-                    ''
-                ) || null,
-          brand: item.brand || null,
-          quantity: item.quantity,
-          unit_price: Number(item.unit_price) || 0,
-          total_price: (Number(item.quantity) || 0) * (Number(item.unit_price) || 0)
-        }));
+        const itemsPayload = poItems.map((item: any) => {
+          const sumberPart = String((item as any).part_source || '').toUpperCase();
+          return {
+            po_id: targetPoId,
+            line_type: item.line_type || (item.goods_id ? 'PART' : item.job_type_id ? 'JASA' : 'PART'),
+            goods_id: (item.line_type || 'PART') === 'JASA' ? null : item.goods_id,
+            job_type_id: (item.line_type || 'PART') === 'JASA' ? item.job_type_id : null,
+            service_name:
+              (item.line_type || 'PART') === 'JASA'
+                ? (item.service_name || '')
+                : String(
+                    item.estimated_name ||
+                      goodsList.find((g: any) => String(g.id) === String(item.goods_id))?.name ||
+                      ''
+                  ) || null,
+            brand: item.brand || null,
+            quantity: item.quantity,
+            unit_price: Number(item.unit_price) || 0,
+            total_price: (Number(item.quantity) || 0) * (Number(item.unit_price) || 0),
+            part_source: sumberPart || null,
+          };
+        });
 
-        const { error: itemsError } = await supabase
+        let { error: itemsError } = await supabase
           .from('purchase_order_items')
           .insert(itemsPayload);
+
+        // Fallback jika kolom part_source belum ada (migration belum dijalankan).
+        if (itemsError && String((itemsError as any)?.message || '').includes('part_source')) {
+          const fallbackPayload = itemsPayload.map(({ part_source, ...rest }: any) => rest);
+          ({ error: itemsError } = await supabase
+            .from('purchase_order_items')
+            .insert(fallbackPayload));
+        }
 
         if (itemsError) throw itemsError;
       }
@@ -1368,6 +1395,7 @@ export default function PurchaseOrderV2() {
                         const showDup = isWO && !isReadOnly && dups.length > 0;
 
                         const isBlockedValueOnly = isValueOnlyItem(item);
+                        const sourceLocked = Boolean((item as any).source_locked);
 
                         return (
                           <Fragment key={index}>
@@ -1404,7 +1432,7 @@ export default function PurchaseOrderV2() {
                                 }
                                 setPoItems(next as any);
                               }}
-                              disabled={isReadOnly || isReturnEditMode || disabledRow || prBlockEditing}
+                              disabled={isReadOnly || isReturnEditMode || disabledRow || prBlockEditing || sourceLocked}
                             >
                               <SelectTrigger className="h-9">
                                 <SelectValue placeholder="Pilih..." />
@@ -1427,7 +1455,7 @@ export default function PurchaseOrderV2() {
                                 hardLock && "bg-red-50 text-red-800 border-red-200 hover:bg-red-50"
                               )}
                               onClick={() => handleOpenSearch(index)}
-                              disabled={isReadOnly || disabledRow || prBlockEditing}
+                              disabled={isReadOnly || disabledRow || prBlockEditing || sourceLocked}
                             >
                               <span>
                                 {((item as any).line_type || 'PART') === 'JASA'
@@ -1454,13 +1482,22 @@ export default function PurchaseOrderV2() {
                                 N/A (tidak boleh dibuat PO)
                               </div>
                             )}
+                            {sourceLocked && (
+                              <div className={`mt-1 text-[10px] font-semibold ${
+                                String((item as any).part_source || '').toUpperCase() === 'STOK_GUDANG'
+                                  ? 'text-emerald-700'
+                                  : 'text-blue-700'
+                              }`}>
+                                by {String((item as any).part_source || '').toUpperCase() === 'STOK_GUDANG' ? 'stok gudang' : 'supply'}
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Input 
                               className="h-9" placeholder="Merk/Tipe..."
                               value={item.brand} 
                               onChange={(e) => handleItemChange(index, 'brand', e.target.value)} 
-                              disabled={isReadOnly || disabledRow || prBlockEditing}
+                              disabled={isReadOnly || disabledRow || prBlockEditing || sourceLocked}
                             />
                           </TableCell>
                           <TableCell>
@@ -1473,7 +1510,7 @@ export default function PurchaseOrderV2() {
                                 const val = e.target.value.replace(/[^0-9]/g, '');
                                 handleItemChange(index, 'quantity', val ? parseInt(val) : 0);
                               }}
-                              disabled={isReadOnly || disabledRow || prBlockEditing}
+                              disabled={isReadOnly || disabledRow || prBlockEditing || sourceLocked}
                             />
                           </TableCell>
                           <TableCell>
@@ -1486,14 +1523,14 @@ export default function PurchaseOrderV2() {
                                 const val = e.target.value.replace(/[^0-9]/g, '');
                                 handleItemChange(index, 'unit_price', val ? parseInt(val) : '');
                               }} 
-                              disabled={isReadOnly || disabledRow || prBlockEditing || Boolean((item as any).locked_unit_price)}
+                              disabled={isReadOnly || disabledRow || prBlockEditing || sourceLocked || Boolean((item as any).locked_unit_price)}
                             />
                           </TableCell>
                           <TableCell className="text-right font-semibold">
                             {formatCurrency((Number(item.quantity) || 0) * (Number(item.unit_price) || 0))}
                           </TableCell>
                           <TableCell>
-                            {!isReadOnly && !prBlockEditing && returnedGoodsIds.length === 0 && poItems.length > 1 && (
+                            {!isReadOnly && !prBlockEditing && returnedGoodsIds.length === 0 && poItems.length > 1 && !sourceLocked && (
                               <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemoveItem(index)}>
                                 <Trash2 className="h-4 w-4" />
                               </Button>

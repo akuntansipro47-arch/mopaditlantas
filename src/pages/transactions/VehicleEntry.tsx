@@ -57,6 +57,7 @@ type SparepartDraft = {
   qty: number;
   price: number;
   value_only: boolean;
+  sumber_part?: string;
 };
 
 type EntryAttachment = {
@@ -433,7 +434,7 @@ export default function VehicleEntryPage() {
   };
 
   const handleAddTempSparepart = () => {
-    setTempSpareparts([...tempSpareparts, { goods_id: '', item_code: '', name: '', qty: 1, price: 0, value_only: false }]);
+    setTempSpareparts([...tempSpareparts, { goods_id: '', item_code: '', name: '', qty: 1, price: 0, value_only: false, sumber_part: 'PO' }]);
   };
 
   const handleRemoveTempSparepart = (idx: number) => {
@@ -453,6 +454,7 @@ export default function VehicleEntryPage() {
           newParts[activePartIndex].item_code = String(good.item_code || '');
           newParts[activePartIndex].name = good.name;
           newParts[activePartIndex].price = good.selling_price || 0;
+          newParts[activePartIndex].sumber_part = String((newParts[activePartIndex] as any).sumber_part || 'PO');
           setTempSpareparts(newParts);
           setIsPartSearchOpen(false);
           setPartSearchQuery('');
@@ -472,8 +474,9 @@ export default function VehicleEntryPage() {
       const goodsId = String((p as any).goods_id || '').trim();
       const itemCode = String((p as any).item_code || '').trim();
       const name = String((p as any).name || '').trim();
-      if (!goodsId && !itemCode && !name) return { ...p, value_only: true };
-      return p;
+      const sumber_part = String((p as any).sumber_part || 'PO').toUpperCase();
+      if (!goodsId && !itemCode && !name) return { ...p, value_only: true, sumber_part };
+      return { ...p, sumber_part };
     });
 
     if (activeJobIndex !== null) {
@@ -1195,6 +1198,7 @@ export default function VehicleEntryPage() {
           qty: p.qty,
           price: p.estimated_price,
           value_only: (p as any).value_only === true,
+          sumber_part: String((p as any).sumber_part || 'PO'),
         }));
 
       return {
@@ -1521,6 +1525,7 @@ export default function VehicleEntryPage() {
                           goods_id: part.goods_id ? part.goods_id : null,
                           item_code: part.item_code ? part.item_code : null,
                           value_only: part.value_only === true,
+                          sumber_part: String(part.sumber_part || 'PO').toUpperCase(),
                       });
                   });
               }
@@ -1532,10 +1537,11 @@ export default function VehicleEntryPage() {
               return !error;
             };
 
-            const [supportsGoodsId, supportsItemCode, supportsValueOnly] = await Promise.all([
+            const [supportsGoodsId, supportsItemCode, supportsValueOnly, supportsSumberPart] = await Promise.all([
               supportsColumn('goods_id'),
               supportsColumn('item_code'),
               supportsColumn('value_only'),
+              supportsColumn('sumber_part'),
             ]);
 
             const payload = allSpareparts.map((p) => {
@@ -1549,6 +1555,7 @@ export default function VehicleEntryPage() {
               if (supportsGoodsId) base.goods_id = p.goods_id;
               if (supportsItemCode) base.item_code = p.item_code;
               if (supportsValueOnly) base.value_only = p.value_only === true;
+              if (supportsSumberPart) base.sumber_part = p.sumber_part || 'PO';
               return base;
             });
 
@@ -1759,40 +1766,40 @@ export default function VehicleEntryPage() {
             </DialogHeader>
             <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
               <div className="flex-1 overflow-y-auto pr-2">
-                <div className="grid gap-3 py-3">
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="grid gap-2.5 py-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
                     <div className="space-y-1">
-                      <Label className="text-xs font-medium text-slate-600">Tanggal Masuk</Label>
+                      <Label className="text-[11px] font-medium text-slate-600">Tanggal Masuk</Label>
                       <Input
                         name="entry_date"
                         type="date"
                         value={formData.entry_date}
                         onChange={handleInputChange}
-                        className={cn("h-9", formErrors.entry_date && 'border-red-500')}
+                        className={cn("h-8", formErrors.entry_date && 'border-red-500')}
                         required
                       />
                       {formErrors.entry_date && <p className="text-xs text-red-600">{formErrors.entry_date}</p>}
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs font-medium text-slate-600">Tgl Estimasi Unit Selesai</Label>
+                      <Label className="text-[11px] font-medium text-slate-600">Tgl Estimasi Unit Selesai</Label>
                       <Input
                         name="estimated_finish_date"
                         type="date"
                         value={formData.estimated_finish_date}
                         onChange={handleInputChange}
-                        className={cn("h-9", formErrors.estimated_finish_date && 'border-red-500')}
+                        className={cn("h-8", formErrors.estimated_finish_date && 'border-red-500')}
                         required
                       />
                       {formErrors.estimated_finish_date && <p className="text-xs text-red-600">{formErrors.estimated_finish_date}</p>}
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs font-medium text-slate-600">No. Nota Dinas</Label>
+                      <Label className="text-[11px] font-medium text-slate-600">No. Nota Dinas</Label>
                       <Input
                         name="nota_dinas_number"
                         value={formData.nota_dinas_number}
                         onChange={handleInputChange}
                         placeholder="ND-..."
-                        className={cn("h-9", formErrors.nota_dinas_number && 'border-red-500')}
+                        className={cn("h-8", formErrors.nota_dinas_number && 'border-red-500')}
                         required
                       />
                       {formErrors.nota_dinas_number && <p className="text-xs text-red-600">{formErrors.nota_dinas_number}</p>}
@@ -1800,12 +1807,12 @@ export default function VehicleEntryPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-xs font-medium text-slate-600">Pilih Kendaraan (Nopol)</Label>
+                    <Label className="text-[11px] font-medium text-slate-600">Pilih Kendaraan (Nopol)</Label>
                     <Button
                       variant="outline"
                       role="combobox"
                       className={cn(
-                        "h-9 w-full justify-between font-normal",
+                        "h-8 w-full justify-between font-normal",
                         !formData.vehicle_id && "text-muted-foreground",
                         formErrors.vehicle_id && "border-red-500"
                       )}
@@ -2175,9 +2182,9 @@ export default function VehicleEntryPage() {
                     )}
                   </div>
                   
-                  <div className="flex items-center space-x-2 border p-3 rounded-md bg-slate-50">
+                  <div className="flex items-center space-x-2 rounded-md border bg-slate-50 p-2">
                     <Checkbox id="sparepart" />
-                    <label htmlFor="sparepart" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                    <label htmlFor="sparepart" className="text-xs font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                       Perlu Penggantian Sparepart? (Check untuk buka dialog sparepart nanti)
                     </label>
                   </div>
@@ -2192,79 +2199,97 @@ export default function VehicleEntryPage() {
 
         {/* Sparepart Detail Dialog */}
         <Dialog open={isSparepartDialogOpen} onOpenChange={setIsSparepartDialogOpen}>
-            <DialogContent className="sm:max-w-[600px]">
+            <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-[860px]">
                 <DialogHeader>
                     <DialogTitle>Input Rincian Sparepart / Ban</DialogTitle>
-                    <DialogDescription>Masukkan estimasi barang dan harga pagu.</DialogDescription>
+                    <DialogDescription>
+                      Masukkan estimasi barang dan harga pagu. Sumber part menentukan apakah item perlu dibeli (PO) atau sudah tersedia (Stok Gudang/Supply).
+                    </DialogDescription>
                 </DialogHeader>
                 
-                <div className="py-4">
-                    <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
+                <div className="py-2">
+                    <div className="max-h-[50vh] space-y-2 overflow-y-auto pr-1">
                         {tempSpareparts.map((part, idx) => (
-                            <div key={idx} className="flex gap-2 items-end border-b pb-2">
-                                <div className="flex-1 space-y-1">
-                                    <Label className="text-xs">Nama Barang</Label>
-                                    <Button
-                                        variant="outline"
-                                        role="combobox"
-                                        className={cn(
-                                            "w-full justify-between font-normal h-8 text-xs px-2",
-                                            !part.name && "text-muted-foreground"
-                                        )}
-                                        onClick={() => {
-                                            setActivePartIndex(idx);
-                                            setIsPartSearchOpen(true);
-                                        }}
-                                    >
-                                        {part.name || "Pilih Barang..."}
-                                        <Search className="ml-2 h-3 w-3 shrink-0 opacity-50" />
-                                    </Button>
-                                </div>
-                                <div className="w-16 space-y-1">
-                                    <Label className="text-xs">Qty</Label>
-                                    <Input 
-                                        type="number" 
-                                        value={part.qty} 
-                                        onChange={(e) => handleTempSparepartChange(idx, 'qty', parseInt(e.target.value) || 0)} 
-                                        className="h-8 text-center"
-                                    />
-                                </div>
-                                <div className="w-24 space-y-1">
-                                    <Label className="text-xs">N/A</Label>
-                                    <div className="flex items-center justify-center h-8 border rounded-md bg-white">
-                                      <Checkbox
-                                        checked={Boolean(part.value_only)}
-                                        onCheckedChange={(v) => handleTempSparepartChange(idx, 'value_only', Boolean(v))}
-                                      />
+                            <div key={idx} className="rounded-md border p-2">
+                                <div className="grid grid-cols-12 items-end gap-2">
+                                    <div className="col-span-12 space-y-1 md:col-span-4">
+                                        <Label className="text-[11px] text-slate-600">Nama Barang</Label>
+                                        <Button
+                                            variant="outline"
+                                            role="combobox"
+                                            className={cn(
+                                                "h-8 w-full justify-between px-2 text-xs font-normal",
+                                                !part.name && "text-muted-foreground"
+                                            )}
+                                            onClick={() => {
+                                                setActivePartIndex(idx);
+                                                setIsPartSearchOpen(true);
+                                            }}
+                                        >
+                                            <span className="truncate">{part.name || "Pilih Barang..."}</span>
+                                            <Search className="ml-2 h-3 w-3 shrink-0 opacity-50" />
+                                        </Button>
+                                    </div>
+                                    <div className="col-span-3 space-y-1 md:col-span-1">
+                                        <Label className="text-[11px] text-slate-600">Qty</Label>
+                                        <Input 
+                                            type="number" 
+                                            value={part.qty} 
+                                            onChange={(e) => handleTempSparepartChange(idx, 'qty', parseInt(e.target.value) || 0)} 
+                                            className="h-8 text-center"
+                                        />
+                                    </div>
+                                    <div className="col-span-3 space-y-1 md:col-span-1">
+                                        <Label className="text-[11px] text-slate-600">N/A</Label>
+                                        <div className="flex h-8 items-center justify-center rounded-md border bg-white">
+                                          <Checkbox
+                                            checked={Boolean(part.value_only)}
+                                            onCheckedChange={(v) => handleTempSparepartChange(idx, 'value_only', Boolean(v))}
+                                          />
+                                        </div>
+                                    </div>
+                                    <div className="col-span-6 space-y-1 md:col-span-2">
+                                        <Label className="text-[11px] text-slate-600">Sumber Part</Label>
+                                        <Select
+                                          value={String(part.sumber_part || 'PO')}
+                                          onValueChange={(v) => handleTempSparepartChange(idx, 'sumber_part', v)}
+                                        >
+                                          <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="PO">PO</SelectItem>
+                                            <SelectItem value="STOK_GUDANG">Stok Gudang</SelectItem>
+                                            <SelectItem value="SUPPLY">Supply</SelectItem>
+                                          </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="col-span-6 space-y-1 md:col-span-2">
+                                        <Label className="text-[11px] text-slate-600">Harga Pagu</Label>
+                                        <Input 
+                                            type="number" 
+                                            value={part.price} 
+                                            readOnly={!canAdjustEstimationPrice}
+                                            onChange={(e) => {
+                                              if (!canAdjustEstimationPrice) return;
+                                              handleTempSparepartChange(idx, 'price', Number(e.target.value) || 0);
+                                            }}
+                                            className={cn(
+                                              "h-8 text-right",
+                                              canAdjustEstimationPrice ? "bg-white" : "bg-gray-100 text-gray-500"
+                                            )}
+                                        />
+                                    </div>
+                                    <div className="col-span-4 space-y-1 md:col-span-1">
+                                        <Label className="text-[11px] text-slate-600">Total</Label>
+                                        <div className="flex h-8 items-center justify-end rounded-md border bg-gray-100 px-2 text-[11px] font-bold text-slate-700">
+                                          {(part.qty * part.price).toLocaleString('id-ID')}
+                                        </div>
+                                    </div>
+                                    <div className="col-span-2 flex justify-end md:col-span-1">
+                                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemoveTempSparepart(idx)}>
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
                                     </div>
                                 </div>
-                                <div className="w-28 space-y-1">
-                                    <Label className="text-xs">Harga Pagu</Label>
-                                    <Input 
-                                        type="number" 
-                                        value={part.price} 
-                                        readOnly={!canAdjustEstimationPrice}
-                                        onChange={(e) => {
-                                          if (!canAdjustEstimationPrice) return;
-                                          handleTempSparepartChange(idx, 'price', Number(e.target.value) || 0);
-                                        }}
-                                        className={cn(
-                                          "h-8 text-right",
-                                          canAdjustEstimationPrice ? "bg-white" : "bg-gray-100 text-gray-500"
-                                        )}
-                                    />
-                                </div>
-                                <div className="w-28 space-y-1">
-                                    <Label className="text-xs">Total</Label>
-                                    <Input 
-                                        value={(part.qty * part.price).toLocaleString('id-ID')}
-                                        readOnly
-                                        className="h-8 text-right bg-gray-100 font-bold text-slate-700"
-                                    />
-                                </div>
-                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemoveTempSparepart(idx)}>
-                                    <Trash2 className="h-4 w-4" />
-                                </Button>
                             </div>
                         ))}
                     </div>
@@ -2272,7 +2297,7 @@ export default function VehicleEntryPage() {
                         + Tambah Baris Barang
                     </Button>
                     
-                    <div className="mt-4 p-3 bg-gray-100 rounded-md flex justify-between items-center font-bold">
+                    <div className="mt-3 flex items-center justify-between rounded-md bg-gray-100 p-2 text-sm font-bold">
                         <span>Total Estimasi Pagu:</span>
                         <span>{calculateTotalPagu(tempSpareparts).toLocaleString('id-ID')}</span>
                     </div>
