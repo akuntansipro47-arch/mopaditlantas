@@ -1625,20 +1625,20 @@ export default function PurchaseOrderV2() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>No. PO</TableHead>
-                  <TableHead>Tanggal PO</TableHead>
-                  <TableHead>Umur PO</TableHead>
-                  <TableHead>Supplier</TableHead>
-                  <TableHead>Tipe Pengadaan (Project/Stok)</TableHead>
-                  <TableHead>Kendaraan</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Total Amount</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
+                  <TableHead className="w-[140px]">No. PO</TableHead>
+                  <TableHead className="w-[110px]">Tanggal PO</TableHead>
+                  <TableHead className="w-[90px]">Umur PO</TableHead>
+                  <TableHead className="min-w-[180px]">Supplier</TableHead>
+                  <TableHead className="w-[150px]">Tipe Pengadaan</TableHead>
+                  <TableHead className="w-[150px]">Kendaraan</TableHead>
+                  <TableHead className="w-[130px]">Status</TableHead>
+                  <TableHead className="w-[140px] text-right">Total Amount</TableHead>
+                  <TableHead className="w-[190px] text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredPOs.length === 0 ? (
-                  <TableRow><TableCell colSpan={9} className="text-center h-24">Tidak ada data PO.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="text-center py-8">Tidak ada data PO.</TableCell></TableRow>
                 ) : (
                     filteredPOs.map((item: any) => {
                       const v = item.work_orders?.vehicle_entries?.vehicles;
@@ -1678,17 +1678,17 @@ export default function PurchaseOrderV2() {
                         <TableCell className="font-medium">{item.po_number}</TableCell>
                         <TableCell>{formatDate(item.po_date || item.created_at)}</TableCell>
                         <TableCell>{String(item?.status || '') === 'ISSUED' ? `${ageDays} hari` : '-'}</TableCell>
-                        <TableCell>{item.suppliers?.name || '-'}</TableCell>
+                        <TableCell className="max-w-[220px] truncate" title={item.suppliers?.name || ''}>{item.suppliers?.name || '-'}</TableCell>
                         <TableCell>
-                          <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                             item.work_order_id ? 'bg-indigo-100 text-indigo-800' : 'bg-gray-100 text-gray-800'
                           }`}>
                             {item.work_order_id ? 'Project (WO)' : 'Stok Gudang'}
                           </span>
                         </TableCell>
-                        <TableCell className="text-sm">{vText}</TableCell>
+                        <TableCell className="whitespace-nowrap">{vText}</TableCell>
                         <TableCell>
-                          <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                             item.status === 'ISSUED' ? 'bg-blue-100 text-blue-800' : 
                             item.status === 'RECEIVED_FULL' ? 'bg-green-100 text-green-800' :
                             item.status === 'RETURNED_FULL' ? 'bg-red-100 text-red-800' :
@@ -1699,29 +1699,29 @@ export default function PurchaseOrderV2() {
                             {statusLabel}
                           </span>
                         </TableCell>
-                        <TableCell className="font-bold">{formatCurrency(item.total_amount)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-bold">{formatCurrency(item.total_amount)}</TableCell>
                         <TableCell className="text-right">
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            <Button variant="outline" size="sm" onClick={() => handlePrint(item.id)} title="Print PO">
-                              <Printer className="h-4 w-4 mr-1" /> Print
+                          <div className="flex items-center justify-end gap-0.5">
+                            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => handlePrint(item.id)} title="Print PO">
+                              <Printer className="h-4 w-4" />
                             </Button>
-                            <Button variant="outline" size="sm" onClick={() => handlePrintDotMatrix(item.id)} title="Print Dot Matrix (LX-310)">
-                              <Printer className="h-4 w-4 mr-1" /> Dot
+                            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => handlePrintDotMatrix(item.id)} title="Print Dot Matrix (LX-310)">
+                              <FileText className="h-4 w-4" />
                             </Button>
-                            <Button variant="secondary" size="sm" onClick={() => handleEdit(item, true)} title="Lihat Detail">
-                              <Eye className="h-4 w-4 mr-1" /> Detail
+                            <Button variant="secondary" size="icon" className="h-8 w-8" onClick={() => handleEdit(item, true)} title="Lihat Detail">
+                              <Eye className="h-4 w-4" />
                             </Button>
                             <Button
                               variant="default"
-                              size="sm"
+                              size="icon"
                               disabled={!canEdit || !canEditPurchaseOrder}
-                              className="bg-yellow-600 hover:bg-yellow-700 text-white disabled:opacity-60"
+                              className="h-8 w-8 bg-yellow-600 hover:bg-yellow-700 text-white disabled:opacity-60"
                               onClick={() => handleEdit(item, false)}
                               title={!canEditPurchaseOrder ? 'Tidak memiliki izin edit PO' : canEdit ? 'Edit PO' : 'PO tidak dapat diedit'}
                             >
-                              <Pencil className="h-4 w-4 mr-1" /> Edit
+                              <Pencil className="h-4 w-4" />
                             </Button>
-                            <Button variant="destructive" size="sm" disabled={!canDeletePurchaseOrder} onClick={() => handleDelete(item.id)} title={!canDeletePurchaseOrder ? 'Tidak memiliki izin hapus PO' : 'Hapus PO'}>
+                            <Button variant="destructive" size="icon" className="h-8 w-8" disabled={!canDeletePurchaseOrder} onClick={() => handleDelete(item.id)} title={!canDeletePurchaseOrder ? 'Tidak memiliki izin hapus PO' : 'Hapus PO'}>
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
