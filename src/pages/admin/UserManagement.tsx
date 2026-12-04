@@ -386,15 +386,15 @@ export default function UserManagement() {
             </div>
           ) : (
             <div className="rounded-md border border-slate-200 overflow-hidden">
-              <Table>
+              <Table className="[&_td]:px-3 [&_td]:py-1.5 [&_td]:text-[13px] [&_th]:h-9 [&_th]:px-3 [&_th]:text-[11px]">
                 <TableHeader>
                   <TableRow className="bg-slate-50">
-                    <TableHead>Username</TableHead>
+                    <TableHead className="w-[160px]">Username</TableHead>
                     <TableHead>Nama</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Password</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Aksi</TableHead>
+                    <TableHead className="w-[110px]">Role</TableHead>
+                    <TableHead className="w-[100px]">Password</TableHead>
+                    <TableHead className="w-[110px]">Status</TableHead>
+                    <TableHead className="w-[90px] text-right">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -413,7 +413,7 @@ export default function UserManagement() {
                           <Badge variant="outline">{u.role}</Badge>
                         </TableCell>
                         <TableCell>
-                          <Button variant="outline" size="sm" onClick={() => openReset(u)} disabled={saving}>
+                          <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => openReset(u)} disabled={saving}>
                             Reset
                           </Button>
                         </TableCell>
@@ -421,7 +421,7 @@ export default function UserManagement() {
                           <button
                             type="button"
                             onClick={() => handleToggleActive(u)}
-                            className={`text-xs font-semibold px-2 py-1 rounded ${
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
                               u.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
                             }`}
                           >
@@ -429,7 +429,7 @@ export default function UserManagement() {
                           </button>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button variant="outline" size="sm" onClick={() => openEdit(u)}>
+                          <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => openEdit(u)}>
                             Edit
                           </Button>
                         </TableCell>
