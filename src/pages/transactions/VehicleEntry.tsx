@@ -4,7 +4,7 @@ import { Database } from '@/types/supabase';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Pencil, Trash2, Printer, Check, Eye, Paperclip, RefreshCw } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, Printer, Check, Eye, Paperclip, RefreshCw, FileText } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import {
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { formatDate, cn, toDateInputValue, getStartOfMonthInputValue } from '@/lib/utils';
+import { formatDate, formatCurrency, cn, toDateInputValue, getStartOfMonthInputValue } from '@/lib/utils';
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList
@@ -132,10 +132,10 @@ export default function VehicleEntryPage() {
 
   const attachmentDialogFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [changeOpen, setChangeOpen] = useState(false);
   const [changeLoading, setChangeLoading] = useState(false);
-  const [changeTarget, setChangeTarget] = useState<EntryWithDetails | null>(null);
   const [changeRows, setChangeRows] = useState<EstimationChangeRow[]>([]);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailEntry, setDetailEntry] = useState<EntryWithDetails | null>(null);
 
   const normalizeKey = (v: any) =>
     String(v ?? '')
@@ -217,10 +217,36 @@ export default function VehicleEntryPage() {
     return { added, removed, updated };
   };
 
-  const openChangeDialog = async (item: EntryWithDetails) => {
-    setChangeTarget(item);
-    setChangeOpen(true);
+  const getWoSummary = (item: EntryWithDetails) => {
+    const statusWeight = (s?: string | null) => {
+      const status = normalizeWorkOrderStatus(s);
+      if (status === 'COMPLETED') return 4;
+      if (status === 'IN_PROGRESS') return 2;
+      if (status === 'OPEN') return 1;
+      return 0;
+    };
+    const woList = Array.isArray(item.work_orders) ? item.work_orders : [];
+    const woBest = woList.reduce((best: any, cur: any) => {
+      if (!best) return cur;
+      return statusWeight(cur?.status) > statusWeight(best?.status) ? cur : best;
+    }, null as any);
+    const woStatus = normalizeWorkOrderStatus(woBest?.status);
+    const isLocked = isWorkOrderDone(woStatus);
+    return {
+      woList,
+      woBest,
+      woStatus,
+      isLocked,
+      entryDisplayStatus: isLocked ? 'SELESAI' : woBest ? 'PROCESSED' : 'OPEN',
+      canEditThis: !isLocked || isSuperAdmin,
+    };
+  };
+
+  const openDetailDialog = async (item: EntryWithDetails) => {
+    setDetailEntry(item);
+    setDetailOpen(true);
     setChangeLoading(true);
+    setChangeRows([]);
     try {
       const { data, error } = await supabase
         .from('vehicle_entry_estimation_changes' as any)
@@ -2376,7 +2402,7 @@ export default function VehicleEntryPage() {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex justify-between items-center mb-4">
-             <CardTitle>Riwayat Kendaraan Masuk</CardTitle>
+             <CardTitle>Daftar Kendaraan Masuk / Estimasi</CardTitle>
              <div className="flex gap-2 items-center">
                 <div className="flex items-center gap-2 bg-white border rounded-md px-2 py-1">
                   <span className="text-sm text-gray-500">Periode:</span>
@@ -2403,97 +2429,47 @@ export default function VehicleEntryPage() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
-            <Table>
+            <Table className="[&_td]:px-3 [&_td]:py-1.5 [&_td]:text-[13px] [&_th]:h-9 [&_th]:px-3 [&_th]:text-[11px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>No. Entry</TableHead>
-                  <TableHead>Tanggal</TableHead>
-                  <TableHead>Est. Selesai</TableHead>
-                  <TableHead>Kendaraan</TableHead>
-                  <TableHead>Group</TableHead>
-                  <TableHead>Nota Dinas</TableHead>
-                  <TableHead className="w-[30%]">Daftar Pekerjaan</TableHead>
-                  <TableHead className="text-right">Total Estimasi</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right w-[140px] pr-6">Aksi</TableHead>
+                  <TableHead className="w-[120px]">No. Entry</TableHead>
+                  <TableHead className="w-[100px]">Tanggal</TableHead>
+                  <TableHead className="w-[100px]">Est. Selesai</TableHead>
+                  <TableHead className="min-w-[160px]">Kendaraan</TableHead>
+                  <TableHead className="w-[70px]">Group</TableHead>
+                  <TableHead className="w-[120px]">Nota Dinas</TableHead>
+                  <TableHead className="w-[120px]">No. WO</TableHead>
+                  <TableHead className="w-[140px] text-right">Total Estimasi</TableHead>
+                  <TableHead className="w-[150px]">Status</TableHead>
+                  <TableHead className="w-[190px] text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredEntries.length === 0 ? (
-                  <TableRow><TableCell colSpan={10} className="text-center h-24">Tidak ada data entry.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={10} className="text-center py-8">Tidak ada data entry.</TableCell></TableRow>
                 ) : (
                   filteredEntries.map((item) => (
-                    <TableRow key={item.id} className="align-top">
+                    <TableRow key={item.id}>
                       <TableCell className="font-medium">{item.entry_number}</TableCell>
                       <TableCell>{formatDate(item.entry_date)}</TableCell>
                       <TableCell>{(item as any).estimated_finish_date ? formatDate((item as any).estimated_finish_date) : '-'}</TableCell>
                       <TableCell>
-                        <div className="flex flex-col">
-                          <span className="font-medium">{item.vehicles?.license_plate}</span>
-                          <span className="text-xs text-muted-foreground">{item.vehicles?.brand_type}</span>
-                          {(attachmentCounts[item.id] || 0) > 0 && (
-                            <span className="text-xs font-medium text-emerald-700">
-                              Ada lampiran ({attachmentCounts[item.id]})
-                            </span>
-                          )}
+                        <div className="leading-tight">
+                          <div className="font-medium">{item.vehicles?.license_plate}</div>
+                          <div className="text-[11px] text-muted-foreground">{item.vehicles?.brand_type}</div>
                         </div>
                       </TableCell>
                       <TableCell>
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                           {classifyVehicleType(item.vehicles?.vehicle_type)}
                         </span>
                       </TableCell>
                       <TableCell>{item.nota_dinas_number || '-'}</TableCell>
-                      <TableCell>
-                        <div className="space-y-2">
-                          {item.vehicle_entry_jobs && item.vehicle_entry_jobs.length > 0 ? (
-                            item.vehicle_entry_jobs.map((job, idx) => (
-                              <div key={idx} className="flex flex-col text-sm border-b last:border-0 pb-1 last:pb-0">
-                                <div className="flex items-center gap-2">
-                                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                    job.job_types?.job_group.includes('PERBAIKAN') ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'
-                                  }`}>
-                                    {job.job_types?.job_group.includes('PERBAIKAN') ? 'PRB' : 'SRV'}
-                                  </span>
-                                  <span className="font-medium">{displayJobName(job.job_types?.job_name) || '-'}</span>
-                                </div>
-                                {job.notes && <span className="text-xs text-muted-foreground ml-1">- {job.notes}</span>}
-                              </div>
-                            ))
-                          ) : (
-                            <span className="text-muted-foreground italic text-xs">Tidak ada detail pekerjaan</span>
-                          )}
-                          {item.notes && (
-                             <div className="mt-2 text-xs bg-slate-50 p-1 rounded">
-                               <span className="font-semibold">Catatan Umum:</span> {item.notes}
-                             </div>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right font-medium">
-                        <div className="flex flex-col items-end gap-1">
-                          <div>
-                            {calculateEstimation(item as any)
-                              .toLocaleString('id-ID', { style: 'currency', currency: 'IDR' })
-                              .replace(',00', '')}
-                          </div>
-                          {Number((item as any).estimation_revision || 0) > 0 && (
-                            <Button
-                              variant="link"
-                              size="sm"
-                              className="h-6 px-0 text-xs"
-                              onClick={() => openChangeDialog(item as any)}
-                              type="button"
-                            >
-                              Perubahan ke-{Number((item as any).estimation_revision || 0)}
-                            </Button>
-                          )}
-                          {String((item as any).last_estimation_changed_at || '') && (
-                            <div className="text-[11px] text-muted-foreground">
-                              {formatDate((item as any).last_estimation_changed_at)}
-                            </div>
-                          )}
-                        </div>
+                      <TableCell className="font-medium">{getWoSummary(item).woBest?.wo_number || '-'}</TableCell>
+                      <TableCell className="text-right font-medium whitespace-nowrap">
+                        {calculateEstimation(item as any)
+                          .toLocaleString('id-ID', { style: 'currency', currency: 'IDR' })
+                          .replace(',00', '')}
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-1">
@@ -2520,7 +2496,7 @@ export default function VehicleEntryPage() {
                             return (
                               <>
                           {/* Entry Status */}
-                          <span className={`px-2 py-1 rounded-full text-xs font-semibold w-fit ${
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold w-fit ${
                             entryDisplayStatus === 'OPEN' ? 'bg-green-100 text-green-800' : 
                             entryDisplayStatus === 'SELESAI' ? 'bg-gray-100 text-gray-800' : 'bg-blue-100 text-blue-800'
                           }`}>
@@ -2529,7 +2505,7 @@ export default function VehicleEntryPage() {
                           
                           {/* WO Status */}
                           {woBest ? (
-                            <span className={`px-2 py-1 rounded-full text-xs font-semibold w-fit ${
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold w-fit ${
                               isLocked ? 'bg-purple-100 text-purple-800' : 'bg-orange-100 text-orange-800'
                             }`}>
                               {woStatus === 'COMPLETED'
@@ -2537,37 +2513,25 @@ export default function VehicleEntryPage() {
                                 : `WO ${woNumber} (Proses)`}
                             </span>
                           ) : (
-                            <span className="text-xs text-muted-foreground italic pl-1">Belum WO</span>
+                            <span className="text-[11px] text-muted-foreground italic pl-1">Belum WO</span>
                           )}
                               </>
                             );
                           })()}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right pr-6">
+                      <TableCell className="text-right">
                         {(() => {
-                          const statusWeight = (s?: string | null) => {
-                            const status = normalizeWorkOrderStatus(s);
-                            if (status === 'COMPLETED') return 4;
-                            if (status === 'IN_PROGRESS') return 2;
-                            if (status === 'OPEN') return 1;
-                            return 0;
-                          };
-                          const woList = Array.isArray(item.work_orders) ? item.work_orders : [];
-                          const woBest = woList.reduce((best: any, cur: any) => {
-                            if (!best) return cur;
-                            return statusWeight(cur?.status) > statusWeight(best?.status) ? cur : best;
-                          }, null as any);
-
-                          const woStatus = normalizeWorkOrderStatus(woBest?.status);
-                          const isLocked = isWorkOrderDone(woStatus);
-                          const canEditThis = !isLocked || isSuperAdmin;
+                          const wo = getWoSummary(item);
                           return (
-                            <div className="flex justify-end gap-3">
-                              <Button variant="ghost" size="icon" onClick={() => handlePrintEntry(item.id)} title={isLocked ? "View" : "Print SPK Awal"}>
-                                {isLocked ? <Eye className="h-4 w-4" /> : <Printer className="h-4 w-4" />}
+                            <div className="flex items-center justify-end gap-0.5">
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDetailDialog(item)} title="Detail">
+                                <FileText className="h-4 w-4" />
                               </Button>
-                              <Button variant="ghost" size="icon" onClick={() => openAttachmentDialog(item)} title="Lampiran">
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handlePrintEntry(item.id)} title={wo.isLocked ? "View" : "Print SPK Awal"}>
+                                {wo.isLocked ? <Eye className="h-4 w-4" /> : <Printer className="h-4 w-4" />}
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openAttachmentDialog(item)} title="Lampiran">
                                 <span className="relative inline-flex">
                                   <Paperclip className="h-4 w-4" />
                                   {(attachmentCounts[item.id] || 0) > 0 && (
@@ -2575,13 +2539,13 @@ export default function VehicleEntryPage() {
                                   )}
                                 </span>
                               </Button>
-                              {canEditThis && (
+                              {wo.canEditThis && (
                                 <>
-                                  <Button variant="ghost" size="icon" onClick={() => handleEdit(item)} title="Edit">
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(item)} title="Edit">
                                     <Pencil className="h-4 w-4" />
                                   </Button>
-                                  {!isLocked && (
-                                    <Button variant="ghost" size="icon" className="text-red-500" onClick={() => handleDelete(item.id)} title="Hapus">
+                                  {!wo.isLocked && (
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleDelete(item.id)} title="Hapus">
                                       <Trash2 className="h-4 w-4" />
                                     </Button>
                                   )}
@@ -2600,82 +2564,188 @@ export default function VehicleEntryPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={changeOpen} onOpenChange={setChangeOpen}>
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
         <DialogContent className="sm:max-w-[900px] max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Riwayat Perubahan Estimasi</DialogTitle>
+            <DialogTitle>Detail Entry {detailEntry?.entry_number || ''}</DialogTitle>
             <DialogDescription>
-              {changeTarget ? `${changeTarget.entry_number} • ${changeTarget.vehicles?.license_plate || '-'}` : ''}
+              {detailEntry ? `${detailEntry.vehicles?.license_plate || '-'} • ${detailEntry.vehicles?.brand_type || '-'}` : ''}
             </DialogDescription>
           </DialogHeader>
-          {changeLoading ? (
-            <div className="text-sm text-muted-foreground py-6">Memuat...</div>
-          ) : changeRows.length === 0 ? (
-            <div className="text-sm text-muted-foreground py-6">Belum ada riwayat perubahan.</div>
-          ) : (
-            <div className="space-y-4">
-              {changeRows.map((r) => {
-                const diff = (r as any).changes || {};
-                const added = Array.isArray(diff.added) ? diff.added : [];
-                const removed = Array.isArray(diff.removed) ? diff.removed : [];
-                const updated = Array.isArray(diff.updated) ? diff.updated : [];
-                return (
-                  <div key={r.id} className="rounded-md border p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-semibold text-sm">Perubahan ke-{r.revision_no}</div>
-                      <div className="text-xs text-muted-foreground">{formatDate(r.changed_at)}</div>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      {r.summary || summarizeDiff(diff)} {r.changed_by_username ? `• ${r.changed_by_username}` : ''}
-                    </div>
 
-                    {(added.length > 0 || removed.length > 0 || updated.length > 0) && (
-                      <div className="mt-3 space-y-3">
-                        {added.length > 0 && (
-                          <div>
-                            <div className="text-xs font-semibold">Ditambahkan</div>
-                            <div className="text-xs text-muted-foreground mt-1 space-y-1">
-                              {added.map((a: any, idx: number) => (
-                                <div key={idx}>
-                                  + {a.type} • {a.name || '-'} • qty {Number(a.qty || 0)} • est {Number(a.unit_price || 0).toLocaleString('id-ID')}
-                                </div>
-                              ))}
+          {detailEntry ? (() => {
+            const wo = getWoSummary(detailEntry);
+            const totalEstimation = calculateEstimation(detailEntry as any);
+            const revNo = Number((detailEntry as any).estimation_revision || 0);
+            const lastChanged = String((detailEntry as any).last_estimation_changed_at || '');
+            const jobs = detailEntry.vehicle_entry_jobs || [];
+            const parts = detailEntry.vehicle_entry_spareparts || [];
+
+            const infoItems: { label: string; value: string }[] = [
+              { label: 'Tanggal Masuk', value: formatDate(detailEntry.entry_date) },
+              { label: 'Est. Selesai', value: (detailEntry as any).estimated_finish_date ? formatDate((detailEntry as any).estimated_finish_date) : '-' },
+              { label: 'Group', value: classifyVehicleType(detailEntry.vehicles?.vehicle_type) },
+              { label: 'Nota Dinas', value: detailEntry.nota_dinas_number || '-' },
+              { label: 'No. WO', value: wo.woBest?.wo_number || '-' },
+              { label: 'Status', value: wo.entryDisplayStatus },
+              {
+                label: 'Total Estimasi',
+                value: totalEstimation
+                  .toLocaleString('id-ID', { style: 'currency', currency: 'IDR' })
+                  .replace(',00', ''),
+              },
+              {
+                label: 'Revisi Estimasi',
+                value: revNo > 0 ? `ke-${revNo}${lastChanged ? ` • ${formatDate(lastChanged)}` : ''}` : '-',
+              },
+            ];
+
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {infoItems.map((it) => (
+                    <div key={it.label} className="rounded-md border bg-slate-50/60 px-2.5 py-1.5">
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{it.label}</div>
+                      <div className="text-[13px] font-semibold text-slate-800 break-words">{it.value}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <h4 className="text-sm font-semibold mb-1.5">Daftar Pekerjaan</h4>
+                  {jobs.length > 0 ? (
+                    <div className="rounded-md border divide-y">
+                      {jobs.map((job, idx) => {
+                        const price = getJobEstimationFromRow(job);
+                        return (
+                          <div key={job.id || idx} className="px-3 py-1.5 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-medium">
+                                {displayJobName(job.job_types?.job_name) || '-'}
+                                {job.value_only ? (
+                                  <span className="ml-1 text-[10px] text-muted-foreground">(N/A)</span>
+                                ) : null}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground leading-tight">
+                                {job.job_types?.job_group?.replace('_', ' ') || '-'}
+                                {job.notes ? ` • ${job.notes}` : ''}
+                              </div>
+                            </div>
+                            <div className="text-[12px] font-medium whitespace-nowrap">
+                              {price ? formatCurrency(price) : '-'}
                             </div>
                           </div>
-                        )}
-                        {removed.length > 0 && (
-                          <div>
-                            <div className="text-xs font-semibold">Dikurangi</div>
-                            <div className="text-xs text-muted-foreground mt-1 space-y-1">
-                              {removed.map((a: any, idx: number) => (
-                                <div key={idx}>
-                                  - {a.type} • {a.name || '-'} • qty {Number(a.qty || 0)} • est {Number(a.unit_price || 0).toLocaleString('id-ID')}
-                                </div>
-                              ))}
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground italic">Tidak ada detail pekerjaan.</p>
+                  )}
+                  {detailEntry.notes && (
+                    <div className="mt-2 text-[12px] bg-slate-50 border rounded px-2.5 py-1.5">
+                      <span className="font-semibold">Catatan Umum:</span> {detailEntry.notes}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h4 className="text-sm font-semibold mb-1.5">Sparepart</h4>
+                  {parts.length > 0 ? (
+                    <div className="rounded-md border divide-y">
+                      {parts.map((part: any, idx: number) => (
+                        <div key={part.id || idx} className="px-3 py-1.5 flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-medium">{part.item_name || '-'}</div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {Number(part.qty || 0)} x {formatCurrency(Number(part.estimated_price || 0))}
+                              {part.value_only ? ' • N/A' : ''}
                             </div>
                           </div>
-                        )}
-                        {updated.length > 0 && (
-                          <div>
-                            <div className="text-xs font-semibold">Diubah</div>
-                            <div className="text-xs text-muted-foreground mt-1 space-y-1">
-                              {updated.map((u: any, idx: number) => (
-                                <div key={idx}>
-                                  ~ {u?.after?.type} • {u?.after?.name || u?.before?.name || '-'} • qty {Number(u?.before?.qty || 0)} →{' '}
-                                  {Number(u?.after?.qty || 0)} • est {Number(u?.before?.unit_price || 0).toLocaleString('id-ID')} →{' '}
-                                  {Number(u?.after?.unit_price || 0).toLocaleString('id-ID')}
-                                </div>
-                              ))}
-                            </div>
+                          <div className="text-[12px] font-medium whitespace-nowrap">
+                            {formatCurrency(Number(part.total_price || 0))}
                           </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground italic">Tidak ada sparepart.</p>
+                  )}
+                </div>
+
+                <div>
+                  <h4 className="text-sm font-semibold mb-1.5">Riwayat Perubahan Estimasi</h4>
+                  {changeLoading ? (
+                    <div className="text-xs text-muted-foreground py-4">Memuat riwayat...</div>
+                  ) : changeRows.length === 0 ? (
+                    <div className="text-xs text-muted-foreground py-2">Belum ada riwayat perubahan.</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {changeRows.map((r) => {
+                        const diff = (r as any).changes || {};
+                        const added = Array.isArray(diff.added) ? diff.added : [];
+                        const removed = Array.isArray(diff.removed) ? diff.removed : [];
+                        const updated = Array.isArray(diff.updated) ? diff.updated : [];
+                        return (
+                          <div key={r.id} className="rounded-md border p-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="font-semibold text-[13px]">Perubahan ke-{r.revision_no}</div>
+                              <div className="text-[11px] text-muted-foreground">{formatDate(r.changed_at)}</div>
+                            </div>
+                            <div className="text-[11px] text-muted-foreground mt-0.5">
+                              {r.summary || summarizeDiff(diff)} {r.changed_by_username ? `• ${r.changed_by_username}` : ''}
+                            </div>
+
+                            {(added.length > 0 || removed.length > 0 || updated.length > 0) && (
+                              <div className="mt-2 space-y-2">
+                                {added.length > 0 && (
+                                  <div>
+                                    <div className="text-[11px] font-semibold">Ditambahkan</div>
+                                    <div className="text-[11px] text-muted-foreground mt-0.5 space-y-0.5">
+                                      {added.map((a: any, idx: number) => (
+                                        <div key={idx}>
+                                          + {a.type} • {a.name || '-'} • qty {Number(a.qty || 0)} • est {Number(a.unit_price || 0).toLocaleString('id-ID')}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                                {removed.length > 0 && (
+                                  <div>
+                                    <div className="text-[11px] font-semibold">Dikurangi</div>
+                                    <div className="text-[11px] text-muted-foreground mt-0.5 space-y-0.5">
+                                      {removed.map((a: any, idx: number) => (
+                                        <div key={idx}>
+                                          - {a.type} • {a.name || '-'} • qty {Number(a.qty || 0)} • est {Number(a.unit_price || 0).toLocaleString('id-ID')}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                                {updated.length > 0 && (
+                                  <div>
+                                    <div className="text-[11px] font-semibold">Diubah</div>
+                                    <div className="text-[11px] text-muted-foreground mt-0.5 space-y-0.5">
+                                      {updated.map((u: any, idx: number) => (
+                                        <div key={idx}>
+                                          ~ {u?.after?.type} • {u?.after?.name || u?.before?.name || '-'} • qty {Number(u?.before?.qty || 0)} →{' '}
+                                          {Number(u?.after?.qty || 0)} • est {Number(u?.before?.unit_price || 0).toLocaleString('id-ID')} →{' '}
+                                          {Number(u?.after?.unit_price || 0).toLocaleString('id-ID')}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })() : null}
         </DialogContent>
       </Dialog>
     </div>
