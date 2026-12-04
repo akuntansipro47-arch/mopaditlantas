@@ -1759,54 +1759,53 @@ export default function VehicleEntryPage() {
             </DialogHeader>
             <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
               <div className="flex-1 overflow-y-auto pr-2">
-                <div className="grid gap-4 py-4">
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label>Tanggal Masuk</Label>
+                <div className="grid gap-3 py-3">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs font-medium text-slate-600">Tanggal Masuk</Label>
                       <Input
                         name="entry_date"
                         type="date"
                         value={formData.entry_date}
                         onChange={handleInputChange}
-                        className={cn(formErrors.entry_date && 'border-red-500')}
+                        className={cn("h-9", formErrors.entry_date && 'border-red-500')}
                         required
                       />
                       {formErrors.entry_date && <p className="text-xs text-red-600">{formErrors.entry_date}</p>}
                     </div>
-                    <div className="space-y-2">
-                      <Label>No. Nota Dinas</Label>
+                    <div className="space-y-1">
+                      <Label className="text-xs font-medium text-slate-600">Tgl Estimasi Unit Selesai</Label>
+                      <Input
+                        name="estimated_finish_date"
+                        type="date"
+                        value={formData.estimated_finish_date}
+                        onChange={handleInputChange}
+                        className={cn("h-9", formErrors.estimated_finish_date && 'border-red-500')}
+                        required
+                      />
+                      {formErrors.estimated_finish_date && <p className="text-xs text-red-600">{formErrors.estimated_finish_date}</p>}
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs font-medium text-slate-600">No. Nota Dinas</Label>
                       <Input
                         name="nota_dinas_number"
                         value={formData.nota_dinas_number}
                         onChange={handleInputChange}
                         placeholder="ND-..."
-                        className={cn(formErrors.nota_dinas_number && 'border-red-500')}
+                        className={cn("h-9", formErrors.nota_dinas_number && 'border-red-500')}
                         required
                       />
                       {formErrors.nota_dinas_number && <p className="text-xs text-red-600">{formErrors.nota_dinas_number}</p>}
                     </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Tgl Estimasi Unit Selesai</Label>
-                    <Input
-                      name="estimated_finish_date"
-                      type="date"
-                      value={formData.estimated_finish_date}
-                      onChange={handleInputChange}
-                      className={cn(formErrors.estimated_finish_date && 'border-red-500')}
-                      required
-                    />
-                    {formErrors.estimated_finish_date && <p className="text-xs text-red-600">{formErrors.estimated_finish_date}</p>}
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Pilih Kendaraan (Nopol)</Label>
+                  <div className="space-y-1">
+                    <Label className="text-xs font-medium text-slate-600">Pilih Kendaraan (Nopol)</Label>
                     <Button
                       variant="outline"
                       role="combobox"
                       className={cn(
-                        "w-full justify-between font-normal",
+                        "h-9 w-full justify-between font-normal",
                         !formData.vehicle_id && "text-muted-foreground",
                         formErrors.vehicle_id && "border-red-500"
                       )}
@@ -1889,18 +1888,18 @@ export default function VehicleEntryPage() {
                   </Dialog>
 
                   {/* Multiple Jobs Selection */}
-                  <div className="space-y-3 border p-3 rounded-md bg-slate-50">
+                  <div className="space-y-2 border p-2.5 rounded-md bg-slate-50">
                     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                      <Label>Daftar Pekerjaan / Service (Bisa Campuran Group)</Label>
+                      <Label className="text-xs font-semibold text-slate-700">Daftar Pekerjaan / Service (Bisa Campuran Group)</Label>
                     </div>
                     {formErrors.entryJobs && <p className="text-xs text-red-600">{formErrors.entryJobs}</p>}
                     
                     {entryJobs.map((job, index) => (
-                      <div key={index} className="grid grid-cols-12 items-end gap-2 border-b pb-2 mb-2 last:border-0 last:pb-0 last:mb-0">
+                      <div key={index} className="grid grid-cols-12 items-end gap-2 border-b pb-1.5 mb-1.5 last:border-0 last:pb-0 last:mb-0">
                         <div className="col-span-12 space-y-1 md:col-span-4">
-                          <Label className="text-xs">Group Service {index + 1}</Label>
+                          <Label className="text-[11px] text-slate-600">Group Service {index + 1}</Label>
                           <Select value={job.group} onValueChange={(v) => handleJobChange(index, 'group', v)}>
-                            <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                            <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="PERBAIKAN">Perbaikan</SelectItem>
                               <SelectItem value="SERVICE_RINGAN">Service Ringan</SelectItem>
@@ -1914,13 +1913,13 @@ export default function VehicleEntryPage() {
                           </Select>
                         </div>
                         <div className="col-span-12 space-y-1 md:col-span-6">
-                          <Label className="text-xs">Jenis Pekerjaan {index + 1}</Label>
+                          <Label className="text-[11px] text-slate-600">Jenis Pekerjaan {index + 1}</Label>
                           <Button
                             type="button"
                             variant="outline"
                             role="combobox"
                             className={cn(
-                              "w-full justify-between font-normal h-9 px-3",
+                              "w-full justify-between font-normal h-8 px-2",
                               !job.job_id && "text-muted-foreground",
                               formErrors[`job_${index}`] && "border-red-500"
                             )}
@@ -1940,8 +1939,8 @@ export default function VehicleEntryPage() {
                           {formErrors[`job_${index}`] && <p className="text-xs text-red-600">{formErrors[`job_${index}`]}</p>}
                         </div>
                         <div className="col-span-6 space-y-1 md:col-span-1">
-                          <Label className="text-xs">N/A</Label>
-                          <div className="flex items-center justify-center h-9 border rounded-md bg-white">
+                          <Label className="text-[11px] text-slate-600">N/A</Label>
+                          <div className="flex items-center justify-center h-8 border rounded-md bg-white">
                             <Checkbox
                               checked={Boolean(job.value_only)}
                               onCheckedChange={(v) => handleJobValueOnlyChange(index, Boolean(v))}
@@ -1949,8 +1948,8 @@ export default function VehicleEntryPage() {
                           </div>
                         </div>
                         <div className="col-span-6 flex justify-end md:col-span-1">
-                          <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-red-500" onClick={() => handleRemoveJob(index)}>
-                            <Trash2 className="h-4 w-4" />
+                          <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemoveJob(index)}>
+                            <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
 
