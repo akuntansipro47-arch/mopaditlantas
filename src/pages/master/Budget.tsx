@@ -44,7 +44,6 @@ export default function Budget() {
     month: 'Januari',
     year: new Date().getFullYear().toString(),
     vehicle_type: 'R4',
-    service_group: 'PERBAIKAN',
     amount: '0',
   });
 
@@ -99,7 +98,6 @@ export default function Budget() {
       month: 'Januari',
       year: new Date().getFullYear().toString(),
       vehicle_type: 'R4',
-      service_group: 'PERBAIKAN',
       amount: '0',
     });
     setIsEditing(false);
@@ -111,7 +109,6 @@ export default function Budget() {
       month: item.period_month,
       year: item.period_year.toString(),
       vehicle_type: item.vehicle_type || 'R4',
-      service_group: item.service_group || 'PERBAIKAN',
       amount: item.amount.toString(),
     });
     setIsEditing(true);
@@ -173,7 +170,6 @@ export default function Budget() {
       const allocationData = {
         period_id: periodId,
         vehicle_type: formData.vehicle_type,
-        service_group: formData.service_group,
         amount: parseFloat(formData.amount),
       };
 
@@ -191,7 +187,7 @@ export default function Budget() {
           entity_type: 'budget_allocations',
           entity_id: String(currentId),
           details: `Update anggaran ${formData.month} ${formData.year}`.trim(),
-          meta: { allocation_id: currentId, month: formData.month, year: Number(formData.year), vehicle_type: formData.vehicle_type, service_group: formData.service_group, amount: Number(formData.amount || 0) },
+          meta: { allocation_id: currentId, month: formData.month, year: Number(formData.year), vehicle_type: formData.vehicle_type, amount: Number(formData.amount || 0) },
         });
       } else {
         const { error } = await supabase
@@ -205,7 +201,7 @@ export default function Budget() {
           entity_type: 'budget_allocations',
           entity_id: '',
           details: `Create anggaran ${formData.month} ${formData.year}`.trim(),
-          meta: { month: formData.month, year: Number(formData.year), vehicle_type: formData.vehicle_type, service_group: formData.service_group, amount: Number(formData.amount || 0) },
+          meta: { month: formData.month, year: Number(formData.year), vehicle_type: formData.vehicle_type, amount: Number(formData.amount || 0) },
         });
       }
       
@@ -238,7 +234,7 @@ export default function Budget() {
           <DialogContent className="max-w-[calc(100vw-1rem)] p-3 sm:max-w-[600px] sm:p-6">
             <DialogHeader>
               <DialogTitle>{isEditing ? 'Edit Anggaran' : 'Setup Anggaran Baru'}</DialogTitle>
-              <DialogDescription>Alokasi anggaran per periode dan grup.</DialogDescription>
+              <DialogDescription>Alokasi anggaran per periode dan jenis kendaraan.</DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit}>
               <div className="grid gap-4 py-4">
@@ -258,35 +254,17 @@ export default function Budget() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Kendaraan</Label>
-                    <Select value={formData.vehicle_type} onValueChange={(v) => handleSelectChange('vehicle_type', v)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="R4">R4 (Mobil)</SelectItem>
-                        <SelectItem value="R2">R2 (Moge)</SelectItem>
-                        <SelectItem value="R2_KECIL">R2 Kecil</SelectItem>
-                        <SelectItem value="R4/R2">R4/R2 (Gabungan)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Group</Label>
-                    <Select value={formData.service_group} onValueChange={(v) => handleSelectChange('service_group', v)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="PERBAIKAN">Perbaikan</SelectItem>
-                        <SelectItem value="SERVICE_RINGAN">Service Ringan</SelectItem>
-                        <SelectItem value="PERBAIKAN R4">PERBAIKAN R4</SelectItem>
-                        <SelectItem value="PERBAIKAN R2">PERBAIKAN R2</SelectItem>
-                        <SelectItem value="PERBAIKAN R2 KECIL">PERBAIKAN R2 KECIL</SelectItem>
-                        <SelectItem value="SERVICE RINGAN R4">SERVICE RINGAN R4</SelectItem>
-                        <SelectItem value="SERVICE RINGAN R2">SERVICE RINGAN R2</SelectItem>
-                        <SelectItem value="SERVICE RINGAN R2 KECIL">SERVICE RINGAN R2 KECIL</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                <div className="space-y-2">
+                  <Label>Kendaraan</Label>
+                  <Select value={formData.vehicle_type} onValueChange={(v) => handleSelectChange('vehicle_type', v)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="R4">R4 (Mobil)</SelectItem>
+                      <SelectItem value="R2">R2 (Moge)</SelectItem>
+                      <SelectItem value="R2_KECIL">R2 Kecil</SelectItem>
+                      <SelectItem value="R4/R2">R4/R2 (Gabungan)</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-2">
@@ -319,14 +297,13 @@ export default function Budget() {
                 <TableRow>
                   <TableHead>Periode</TableHead>
                   <TableHead>Kendaraan</TableHead>
-                  <TableHead>Group</TableHead>
                   <TableHead>Anggaran</TableHead>
                   <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredAllocations.length === 0 ? (
-                  <TableRow><TableCell colSpan={5} className="text-center h-24">Tidak ada data.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={4} className="text-center h-24">Tidak ada data.</TableCell></TableRow>
                 ) : (
                   filteredAllocations.map((item) => (
                     <TableRow key={item.id}>
@@ -337,11 +314,6 @@ export default function Budget() {
                         </div>
                       </TableCell>
                       <TableCell>{item.vehicle_type}</TableCell>
-                      <TableCell>
-                        <span className={`px-2 py-1 rounded-full text-xs ${item.service_group.includes('PERBAIKAN') ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'}`}>
-                          {item.service_group?.replace('_', ' ')}
-                        </span>
-                      </TableCell>
                       <TableCell className="font-bold">{formatCurrency(item.amount)}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex flex-wrap justify-end gap-2">
