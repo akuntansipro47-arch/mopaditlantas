@@ -2271,12 +2271,15 @@ export default function VehicleEntryPage() {
                                     <div className="space-y-1">
                                         <Label className="text-[11px] text-slate-600">Harga Pagu</Label>
                                         <Input 
-                                            type="number" 
-                                            value={part.price} 
+                                            type="text"
+                                            inputMode="numeric"
+                                            placeholder="0"
+                                            value={part.price ? Number(part.price).toLocaleString('id-ID') : ''}
                                             readOnly={!canAdjustEstimationPrice}
                                             onChange={(e) => {
                                               if (!canAdjustEstimationPrice) return;
-                                              handleTempSparepartChange(idx, 'price', Number(e.target.value) || 0);
+                                              const digits = e.target.value.replace(/[^0-9]/g, '');
+                                              handleTempSparepartChange(idx, 'price', digits ? parseInt(digits, 10) : 0);
                                             }}
                                             className={cn(
                                               "h-8 text-right",
