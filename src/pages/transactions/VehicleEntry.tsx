@@ -123,7 +123,7 @@ export default function VehicleEntryPage() {
     endDate: toDateInputValue()
   });
 
-  const [entryJobs, setEntryJobs] = useState<{ group: string, job_id: string; job_name?: string; notes: string; value_only: boolean; estimated_price: number; spareparts?: SparepartDraft[]; sparepart_enabled?: boolean }[]>([]);
+  const [entryJobs, setEntryJobs] = useState<{ group: string, job_id: string; job_name?: string; notes: string; value_only: boolean; estimated_price: number; mapping_po?: string; spareparts?: SparepartDraft[]; sparepart_enabled?: boolean }[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [attachments, setAttachments] = useState<EntryAttachment[]>([]);
@@ -1208,6 +1208,7 @@ export default function VehicleEntryPage() {
         notes: j.notes || '',
         value_only: Boolean((j as any).value_only),
         estimated_price: jobEstimated,
+        mapping_po: String((j as any).mapping_po || 'PO'),
         spareparts: parts,
         sparepart_enabled: parts.length > 0,
       };
@@ -1223,6 +1224,7 @@ export default function VehicleEntryPage() {
         qty: p.qty,
         price: p.estimated_price,
         value_only: (p as any).value_only === true,
+        sumber_part: String((p as any).sumber_part || 'PO'),
       }));
 
       const gantiJobIdx = mappedJobs.findIndex(j => needsSparepartDetail(j));
@@ -1237,6 +1239,7 @@ export default function VehicleEntryPage() {
           notes: 'Suku Cadang Tambahan',
           value_only: false,
           estimated_price: 0,
+          mapping_po: 'NONE',
           spareparts: partsToAdd,
           sparepart_enabled: true,
         });
@@ -1248,6 +1251,7 @@ export default function VehicleEntryPage() {
           notes: 'Suku Cadang Tambahan',
           value_only: false,
           estimated_price: 0,
+          mapping_po: 'NONE',
           spareparts: partsToAdd,
           sparepart_enabled: true,
         });
@@ -1264,6 +1268,7 @@ export default function VehicleEntryPage() {
             notes: 'Suku Cadang Tambahan',
             value_only: false,
             estimated_price: 0,
+            mapping_po: 'NONE',
             spareparts: existingParts.map(p => ({
               goods_id: String((p as any).goods_id || ''),
               item_code: String((p as any).item_code || ''),
@@ -1271,6 +1276,7 @@ export default function VehicleEntryPage() {
               qty: p.qty,
               price: p.estimated_price,
               value_only: (p as any).value_only === true,
+              sumber_part: String((p as any).sumber_part || 'PO'),
             })),
             sparepart_enabled: true,
           },
@@ -1289,7 +1295,7 @@ export default function VehicleEntryPage() {
   };
 
   const handleAddJob = () => {
-    setEntryJobs([...entryJobs, { group: 'PERBAIKAN', job_id: '', job_name: '', notes: '', value_only: false, estimated_price: 0, spareparts: [], sparepart_enabled: false }]);
+    setEntryJobs([...entryJobs, { group: 'PERBAIKAN', job_id: '', job_name: '', notes: '', value_only: false, estimated_price: 0, mapping_po: 'PO', spareparts: [], sparepart_enabled: false }]);
     if (formErrors.entryJobs) {
       setFormErrors(prev => {
         const next = { ...prev };
@@ -1303,7 +1309,7 @@ export default function VehicleEntryPage() {
     setEntryJobs(entryJobs.filter((_, i) => i !== index));
   };
 
-  const handleJobChange = (index: number, field: 'group' | 'job_id' | 'notes', value: string) => {
+  const handleJobChange = (index: number, field: 'group' | 'job_id' | 'notes' | 'mapping_po', value: string) => {
     const newJobs = [...entryJobs];
     if (field === 'group') {
       newJobs[index].group = value;
@@ -1316,6 +1322,8 @@ export default function VehicleEntryPage() {
       const job = jobs.find(j => j.id === value);
       newJobs[index].job_name = job?.job_name || '';
       newJobs[index].estimated_price = Number((job as any)?.selling_price || 0);
+    } else if (field === 'mapping_po') {
+      newJobs[index].mapping_po = value;
     } else {
       newJobs[index].notes = value;
     }
@@ -1501,12 +1509,24 @@ export default function VehicleEntryPage() {
               return;
             }
           }
+
+          const { error: mappingPoColErr } = await supabase
+            .from('vehicle_entry_jobs')
+            .select('mapping_po')
+            .limit(1);
+          const supportsMappingPo = !mappingPoColErr;
+          if (entryJobs.some((j) => String(j.mapping_po || 'PO').toUpperCase() === 'NONE') && !supportsMappingPo) {
+            toast.error("DB belum siap: kolom 'mapping_po' (pekerjaan) belum ada. Jalankan migration 20261205_add_mapping_po_to_vehicle_entry_jobs.sql di Supabase.");
+            return;
+          }
+
           const jobsPayload = entryJobs.map(j => ({
             vehicle_entry_id: targetId,
             job_type_id: j.job_id,
             notes: j.notes,
             value_only: j.value_only === true,
             estimated_price: Number(j.estimated_price || 0),
+            ...(supportsMappingPo ? { mapping_po: String(j.mapping_po || 'PO').toUpperCase() } : {}),
           }));
           const { error: jobsError } = await supabase.from('vehicle_entry_jobs').insert(jobsPayload);
           if (jobsError) throw jobsError;
@@ -1903,7 +1923,7 @@ export default function VehicleEntryPage() {
                     
                     {entryJobs.map((job, index) => (
                       <div key={index} className="grid grid-cols-12 items-end gap-2 border-b pb-1.5 mb-1.5 last:border-0 last:pb-0 last:mb-0">
-                        <div className="col-span-12 space-y-1 md:col-span-4">
+                        <div className="col-span-12 space-y-1 md:col-span-3">
                           <Label className="text-[11px] text-slate-600">Group Service {index + 1}</Label>
                           <Select value={job.group} onValueChange={(v) => handleJobChange(index, 'group', v)}>
                             <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
@@ -1919,7 +1939,7 @@ export default function VehicleEntryPage() {
                             </SelectContent>
                           </Select>
                         </div>
-                        <div className="col-span-12 space-y-1 md:col-span-6">
+                        <div className="col-span-12 space-y-1 md:col-span-5">
                           <Label className="text-[11px] text-slate-600">Jenis Pekerjaan {index + 1}</Label>
                           <Button
                             type="button"
@@ -1945,7 +1965,20 @@ export default function VehicleEntryPage() {
                           </Button>
                           {formErrors[`job_${index}`] && <p className="text-xs text-red-600">{formErrors[`job_${index}`]}</p>}
                         </div>
-                        <div className="col-span-6 space-y-1 md:col-span-1">
+                        <div className="col-span-6 space-y-1 md:col-span-2">
+                          <Label className="text-[11px] text-slate-600">Mapping PO</Label>
+                          <Select
+                            value={String(job.mapping_po || 'PO')}
+                            onValueChange={(v) => handleJobChange(index, 'mapping_po', v)}
+                          >
+                            <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="NONE">None</SelectItem>
+                              <SelectItem value="PO">PO</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="col-span-3 space-y-1 md:col-span-1">
                           <Label className="text-[11px] text-slate-600">N/A</Label>
                           <div className="flex items-center justify-center h-8 border rounded-md bg-white">
                             <Checkbox
@@ -1954,7 +1987,7 @@ export default function VehicleEntryPage() {
                             />
                           </div>
                         </div>
-                        <div className="col-span-6 flex justify-end md:col-span-1">
+                        <div className="col-span-3 flex justify-end md:col-span-1">
                           <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-red-500" onClick={() => handleRemoveJob(index)}>
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>

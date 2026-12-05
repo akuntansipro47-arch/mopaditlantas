@@ -321,9 +321,10 @@ export default function PurchaseOrderV2() {
         const { error } = await supabase.from(table as any).select(column as any).limit(1);
         return !error;
       };
-      const [supportsJobEstimated, supportsJobValueOnly, supportsPartGoodsId, supportsPartItemCode, supportsPartValueOnly, supportsPartSumber] = await Promise.all([
+      const [supportsJobEstimated, supportsJobValueOnly, supportsJobMappingPo, supportsPartGoodsId, supportsPartItemCode, supportsPartValueOnly, supportsPartSumber] = await Promise.all([
         supportsColumn('vehicle_entry_jobs', 'estimated_price'),
         supportsColumn('vehicle_entry_jobs', 'value_only'),
+        supportsColumn('vehicle_entry_jobs', 'mapping_po'),
         supportsColumn('vehicle_entry_spareparts', 'goods_id'),
         supportsColumn('vehicle_entry_spareparts', 'item_code'),
         supportsColumn('vehicle_entry_spareparts', 'value_only'),
@@ -342,6 +343,7 @@ export default function PurchaseOrderV2() {
       const jobCols = ['job_type_id', 'notes'];
       if (supportsJobEstimated) jobCols.push('estimated_price');
       if (supportsJobValueOnly) jobCols.push('value_only');
+      if (supportsJobMappingPo) jobCols.push('mapping_po');
       jobCols.push('job_types (job_name, job_group, selling_price)');
 
       const partCols = ['item_name', 'qty', 'estimated_price'];
@@ -513,7 +515,13 @@ export default function PurchaseOrderV2() {
     const parts = Array.isArray(ve?.vehicle_entry_spareparts) ? ve.vehicle_entry_spareparts : [];
 
     const jobItems = jobs
-      .filter((j: any) => j?.value_only !== true)
+      .filter((j: any) => {
+        if (j?.value_only === true) return false;
+        // Hanya jasa dengan Mapping PO = PO yang masuk daftar item PO.
+        // Jasa dengan Mapping PO = None tidak dibuatkan PO.
+        const mapping = String((j as any)?.mapping_po || 'PO').toUpperCase();
+        return mapping !== 'NONE';
+      })
       .map((j: any) => ({
         line_type: 'JASA' as const,
         goods_id: '',
@@ -779,7 +787,7 @@ export default function PurchaseOrderV2() {
       const wo = workOrders.find((w: any) => String(w.id) === woId);
       const built = wo ? buildItemsFromWo(wo) : [];
       if (!wo || built.length === 0) {
-        toast.error('Tidak ada item estimasi dengan Sumber Part = PO. Item Stok Gudang/Supply tidak dibuatkan PO.');
+        toast.error('Tidak ada item estimasi yang bisa dibuat PO. Cek Sumber Part = PO pada part & Mapping PO = PO pada jasa.');
         return;
       }
 
@@ -1276,7 +1284,7 @@ export default function PurchaseOrderV2() {
                                   setWoSearchOpen(false);
                                   const next = buildItemsFromWo(wo);
                                   if (next.length === 0) {
-                                    toast.error('Tidak ada item estimasi dengan Sumber Part = PO. Item Stok Gudang/Supply tidak dibuatkan PO.');
+                                    toast.error('Tidak ada item estimasi yang bisa dibuat PO. Cek Sumber Part = PO pada part & Mapping PO = PO pada jasa.');
                                     setPoItems([{ line_type: 'PART', goods_id: '', job_type_id: '', service_name: '', brand: '', quantity: 1, unit_price: 0 }]);
                                     return;
                                   }
