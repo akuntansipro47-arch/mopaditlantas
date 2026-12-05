@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -45,6 +45,7 @@ export default function PurchaseDetailReport() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('ALL');
+  const [viewMode, setViewMode] = useState<'GROUP' | 'DETAIL'>('GROUP');
   const pageSize = 200;
   const [page, setPage] = useState(1);
   const [dateRange, setDateRange] = useState({
@@ -117,6 +118,65 @@ export default function PurchaseDetailReport() {
     staleTime: 1000 * 30,
   });
 
+  // Master Data Barang (untuk mapping R2/R4 per item) & Master Data Jasa (job_group R2/R4)
+  const goodsMasterQuery = useQuery({
+    queryKey: ['goodsMasterForPoDetail'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('goods').select('item_code, name, group_sparepart');
+      if (error) throw error;
+      return (data as any[]) || [];
+    },
+    staleTime: 1000 * 60 * 60,
+    gcTime: 1000 * 60 * 60 * 6,
+  });
+
+  const jobMasterQuery = useQuery({
+    queryKey: ['jobTypesMasterForPoDetail'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('job_types').select('job_name, job_group');
+      if (error) throw error;
+      return (data as any[]) || [];
+    },
+    staleTime: 1000 * 60 * 60,
+    gcTime: 1000 * 60 * 60 * 6,
+  });
+
+  // Mode "Kelompokkan": ambil seluruh baris (tanpa paginasi server) agar sorting/grouping konsisten antar halaman.
+  const groupedQuery = useQuery({
+    queryKey: ['purchaseDetailReportGrouped', dateRange.start, dateRange.end, supplierFilter, debouncedSearch],
+    enabled: viewMode === 'GROUP',
+    queryFn: async () => {
+      const p_start_date = dateRange.start || null;
+      const p_end_date = dateRange.end || null;
+      const p_supplier_id = supplierFilter === 'ALL' ? null : supplierFilter;
+      const p_query = String(debouncedSearch || '').trim() || null;
+
+      const exportLimit = 2000;
+      const allRows: PurchaseDetailRow[] = [];
+      let offset = 0;
+      const maxRows = 50000;
+
+      while (offset < maxRows) {
+        const { data, error } = await supabase.rpc('purchase_detail_report_rows', {
+          p_start_date,
+          p_end_date,
+          p_supplier_id,
+          p_query,
+          p_limit: exportLimit,
+          p_offset: offset,
+        });
+        if (error) throw error;
+        const batch = (data as PurchaseDetailRow[]) || [];
+        allRows.push(...batch);
+        if (batch.length < exportLimit) break;
+        offset += exportLimit;
+      }
+      return allRows;
+    },
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 30,
+  });
+
   useEffect(() => {
     if (suppliersQuery.error) toast.error('Gagal memuat supplier: ' + String((suppliersQuery.error as any)?.message || suppliersQuery.error));
   }, [suppliersQuery.error]);
@@ -124,6 +184,10 @@ export default function PurchaseDetailReport() {
   useEffect(() => {
     if (detailQuery.error) toast.error('Gagal memuat rincian pembelian: ' + String((detailQuery.error as any)?.message || detailQuery.error));
   }, [detailQuery.error]);
+
+  useEffect(() => {
+    if (groupedQuery.error) toast.error('Gagal memuat data terkelompok: ' + String((groupedQuery.error as any)?.message || groupedQuery.error));
+  }, [groupedQuery.error]);
 
   const suppliers = suppliersQuery.data || [];
   const data = detailQuery.data?.rows || [];
@@ -155,6 +219,134 @@ export default function PurchaseDetailReport() {
     if (received + 1e-9 < ordered) return 'Parsial';
     return 'Sudah';
   };
+
+  // ===== Pengelompokan laporan rincian pembelian =====
+  // Peta master: kode/nama barang -> group_sparepart (R4/R2/R2_KECIL)
+  const goodsGroupMap = useMemo(() => {
+    const m = new Map<string, string>();
+    (goodsMasterQuery.data || []).forEach((g: any) => {
+      const grp = String(g?.group_sparepart || '').trim().toUpperCase();
+      if (!grp) return;
+      const code = String(g?.item_code || '').trim().toLowerCase();
+      const name = String(g?.name || '').trim().toLowerCase();
+      if (code) m.set(`code:${code}`, grp);
+      if (name) m.set(`name:${name}`, grp);
+    });
+    return m;
+  }, [goodsMasterQuery.data]);
+
+  // Peta master: nama jasa -> job_group (mis. "PERBAIKAN R4", "SERVICE RINGAN R2")
+  const jobGroupMap = useMemo(() => {
+    const m = new Map<string, string>();
+    (jobMasterQuery.data || []).forEach((j: any) => {
+      const name = String(j?.job_name || '').trim().toLowerCase();
+      const grp = String(j?.job_group || '').trim().toUpperCase();
+      if (name && grp) m.set(name, grp);
+    });
+    return m;
+  }, [jobMasterQuery.data]);
+
+  const isJasaRow = (row: PurchaseDetailRow) => {
+    const lt = String(row.line_type || '').toUpperCase();
+    const it = String(row.item_type || '').toUpperCase();
+    return lt === 'JASA' || it === 'JASA';
+  };
+
+  // Level 1: Group Kendaraan (R2/R4).
+  // Prioritas: mapping Master Data Barang/Jasa -> fallback jenis kendaraan pada PO.
+  const getVehicleGroup = (row: PurchaseDetailRow) => {
+    if (isJasaRow(row)) {
+      const jobGrp = jobGroupMap.get(String(row.item_name || '').trim().toLowerCase()) || '';
+      if (jobGrp.includes('R4')) return 'R4';
+      if (jobGrp.includes('R2')) return 'R2';
+    } else {
+      const code = String(row.item_code || '').trim().toLowerCase();
+      const name = String(row.item_name || '').trim().toLowerCase();
+      const grp = (code && goodsGroupMap.get(`code:${code}`)) || (name && goodsGroupMap.get(`name:${name}`)) || '';
+      if (grp === 'R4') return 'R4';
+      if (grp === 'R2' || grp === 'R2_KECIL') return 'R2';
+    }
+    // Fallback: jenis kendaraan yang terdapat pada PO (service_group / vehicle_type)
+    return getVehicleGroupLabel(row);
+  };
+
+  // Level 2: Group Item Sejenis (gabung item sama meski merek berbeda, mis. "Accu GS", "Accu Yuasa" -> "Accu")
+  const getItemSejenis = (row: PurchaseDetailRow) => {
+    if (isJasaRow(row)) return String(row.item_name || '').trim() || '-';
+    const name = String(row.item_name || '').trim();
+    if (!name || name === '-') return '-';
+    const firstWord = name.split(/\s+/)[0] || name;
+    return firstWord;
+  };
+
+  type GroupedVehicle = {
+    vehicleKey: string;
+    totalQty: number;
+    totalValue: number;
+    rowCount: number;
+    items: {
+      itemKey: string;
+      totalQty: number;
+      totalValue: number;
+      rows: PurchaseDetailRow[];
+    }[];
+  };
+
+  const groupedData = useMemo<GroupedVehicle[]>(() => {
+    const rows = groupedQuery.data || [];
+    if (rows.length === 0) return [];
+
+    const vehicleOrder = (v: string) => {
+      const u = String(v || '').toUpperCase();
+      if (u === 'R2') return 0;
+      if (u === 'R4') return 1;
+      return 2; // lainnya / '-' di belakang
+    };
+
+    const vMap = new Map<string, Map<string, PurchaseDetailRow[]>>();
+    rows.forEach((r) => {
+      const vKey = getVehicleGroup(r) || '-';
+      const iKey = getItemSejenis(r) || '-';
+      if (!vMap.has(vKey)) vMap.set(vKey, new Map());
+      const iMap = vMap.get(vKey)!;
+      if (!iMap.has(iKey)) iMap.set(iKey, []);
+      iMap.get(iKey)!.push(r);
+    });
+
+    const out: GroupedVehicle[] = [];
+    Array.from(vMap.entries())
+      .sort((a, b) => {
+        const oa = vehicleOrder(a[0]);
+        const ob = vehicleOrder(b[0]);
+        if (oa !== ob) return oa - ob;
+        return String(a[0]).localeCompare(String(b[0]));
+      })
+      .forEach(([vKey, iMap]) => {
+        const items = Array.from(iMap.entries())
+          .sort((a, b) => String(a[0]).localeCompare(String(b[0]))) // Level 2: abjad group item
+          .map(([iKey, itemRows]) => {
+            // Level 3: qty tertinggi -> terendah
+            const sortedRows = [...itemRows].sort(
+              (a, b) => Number(b.qty || 0) - Number(a.qty || 0) || String(a.item_name || '').localeCompare(String(b.item_name || ''))
+            );
+            return {
+              itemKey: iKey,
+              rows: sortedRows,
+              totalQty: sortedRows.reduce((s, r) => s + Number(r.qty || 0), 0),
+              totalValue: sortedRows.reduce((s, r) => s + Number(r.total_price || 0), 0),
+            };
+          });
+        out.push({
+          vehicleKey: vKey,
+          items,
+          totalQty: items.reduce((s, i) => s + i.totalQty, 0),
+          totalValue: items.reduce((s, i) => s + i.totalValue, 0),
+          rowCount: items.reduce((s, i) => s + i.rows.length, 0),
+        });
+      });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupedQuery.data, goodsGroupMap, jobGroupMap]);
 
   const totalDiff = totalAmount - totalReceivedValue;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
@@ -190,6 +382,8 @@ export default function PurchaseDetailReport() {
       }
 
       const flattenData = rowsAll.map((r) => ({
+        'Group Kendaraan': getVehicleGroup(r),
+        'Group Item Sejenis': getItemSejenis(r),
         'No. PO': r.po_number,
         'Tanggal': formatDate(r.po_date || r.po_created_at),
         'Supplier': r.supplier_name,
@@ -212,6 +406,30 @@ export default function PurchaseDetailReport() {
         'Total Harga': Number(r.total_price || 0),
       }));
 
+      // Mode Kelompokkan: urutkan Level 1 (R2/R4) -> Level 2 (group item sejenis) -> Level 3 (qty desc)
+      if (viewMode === 'GROUP') {
+        const vehicleOrder = (v: string) => {
+          const u = String(v || '').toUpperCase();
+          if (u === 'R2') return 0;
+          if (u === 'R4') return 1;
+          return 2;
+        };
+        flattenData.sort((a, b) => {
+          const va = String(a['Group Kendaraan'] || '-');
+          const vb = String(b['Group Kendaraan'] || '-');
+          const oa = vehicleOrder(va);
+          const ob = vehicleOrder(vb);
+          if (oa !== ob) return oa - ob;
+          const ca = va.localeCompare(vb);
+          if (ca !== 0) return ca;
+          const ia = String(a['Group Item Sejenis'] || '-');
+          const ib = String(b['Group Item Sejenis'] || '-');
+          const ci = ia.localeCompare(ib);
+          if (ci !== 0) return ci;
+          return Number(b['Qty'] || 0) - Number(a['Qty'] || 0);
+        });
+      }
+
       const ws = XLSX.utils.json_to_sheet(flattenData);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Rincian Pembelian');
@@ -222,6 +440,63 @@ export default function PurchaseDetailReport() {
       setExporting(false);
     }
   };
+
+  const renderDetailRow = (item: PurchaseDetailRow, key: string | number) => (
+    <TableRow key={key}>
+      <TableCell>{formatDate(item.po_date || item.po_created_at)}</TableCell>
+      <TableCell className="font-medium">{item.po_number}</TableCell>
+      <TableCell>{item.supplier_name}</TableCell>
+      <TableCell>{String(item.po_status || '-')}</TableCell>
+      <TableCell>{getPaymentStatusLabel(item)}</TableCell>
+      <TableCell>{item.wo_number || '-'}</TableCell>
+      <TableCell>{getVehicleGroup(item)}</TableCell>
+      <TableCell>
+        <div className="font-medium">{item.license_plate || '-'}</div>
+        <div className="text-xs text-gray-500">{item.vehicle_brand_type || '-'}</div>
+      </TableCell>
+      <TableCell>{item.item_type || '-'}</TableCell>
+      <TableCell>
+        <div className="font-medium">{item.item_name || ''}</div>
+        <div className="text-xs text-gray-500">
+          {(() => {
+            const code = String(item.item_code || '').trim();
+            const merk = String(item.item_brand || '').trim();
+            if (code && merk) return `${code} • ${merk}`;
+            if (merk) return merk;
+            return code;
+          })()}
+        </div>
+      </TableCell>
+      <TableCell className="text-center">
+        {Number(item.qty || 0)} <span className="text-xs text-gray-500">{item.unit || ''}</span>
+      </TableCell>
+      <TableCell className="text-center">
+        {Number(item.received_qty || 0)} <span className="text-xs text-gray-500">{item.unit || ''}</span>
+      </TableCell>
+      <TableCell className="text-center">
+        {Number(item.returned_qty || 0)} <span className="text-xs text-gray-500">{item.unit || ''}</span>
+      </TableCell>
+      <TableCell>
+        {(() => {
+          const s = getReceiveStatus(item);
+          const cls =
+            s === 'Sudah'
+              ? 'bg-green-100 text-green-800'
+              : s === 'Parsial'
+                ? 'bg-yellow-100 text-yellow-800'
+                : s === 'Belum'
+                  ? 'bg-red-100 text-red-800'
+                  : 'bg-slate-100 text-slate-700';
+          return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${cls}`}>{s}</span>;
+        })()}
+      </TableCell>
+      <TableCell className="text-right">{formatCurrency(Number(item.unit_price || 0))}</TableCell>
+      <TableCell className="text-right font-bold">{formatCurrency(Number(item.total_price || 0))}</TableCell>
+    </TableRow>
+  );
+
+  const groupedLoading = viewMode === 'GROUP' && groupedQuery.isLoading;
+  const groupedRowCount = groupedData.reduce((s, v) => s + v.rowCount, 0);
 
   return (
     <div className="space-y-6">
@@ -245,6 +520,26 @@ export default function PurchaseDetailReport() {
               ))}
             </SelectContent>
           </Select>
+           <div className="flex items-center gap-1 rounded-md border border-gray-300 bg-white p-1 shadow-sm">
+             <Button
+               type="button"
+               variant={viewMode === 'GROUP' ? 'default' : 'ghost'}
+               size="sm"
+               className="h-8 px-3 text-xs"
+               onClick={() => setViewMode('GROUP')}
+             >
+               Kelompokkan
+             </Button>
+             <Button
+               type="button"
+               variant={viewMode === 'DETAIL' ? 'default' : 'ghost'}
+               size="sm"
+               className="h-8 px-3 text-xs"
+               onClick={() => setViewMode('DETAIL')}
+             >
+               Rincian Detail
+             </Button>
+           </div>
            <Button variant="outline" disabled={loading || exporting || totalRows === 0} onClick={exportToExcel}>
              <Download className="mr-2 h-4 w-4" /> Export
            </Button>
@@ -303,72 +598,74 @@ export default function PurchaseDetailReport() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.length === 0 ? (
+              {viewMode === 'GROUP' ? (
+                groupedLoading ? (
+                  <TableRow><TableCell colSpan={16} className="text-center py-8">Memuat data terkelompok...</TableCell></TableRow>
+                ) : groupedData.length === 0 ? (
+                  <TableRow><TableCell colSpan={16} className="text-center py-8">Tidak ada data.</TableCell></TableRow>
+                ) : (
+                  groupedData.map((vg) => (
+                    <Fragment key={`vg-${vg.vehicleKey}`}>
+                      {/* Header Level 1: Group Kendaraan */}
+                      <TableRow className="bg-blue-700 hover:bg-blue-700">
+                        <TableCell colSpan={10} className="text-white font-bold text-[13px]">
+                          GROUP KENDARAAN: {vg.vehicleKey}
+                          <span className="ml-2 text-[11px] font-normal text-blue-100">
+                            ({vg.rowCount} baris item)
+                          </span>
+                        </TableCell>
+                        <TableCell colSpan={3} className="text-center text-white font-bold text-[13px]">
+                          Qty: {vg.totalQty}
+                        </TableCell>
+                        <TableCell colSpan={3} className="text-right text-white font-bold text-[13px]">
+                          {formatCurrency(vg.totalValue)}
+                        </TableCell>
+                      </TableRow>
+                      {vg.items.map((ig) => (
+                        <Fragment key={`ig-${vg.vehicleKey}-${ig.itemKey}`}>
+                          {/* Header Level 2: Group Item Sejenis */}
+                          <TableRow className="bg-slate-200 hover:bg-slate-200">
+                            <TableCell colSpan={10} className="font-semibold text-slate-800 text-[13px]">
+                              <span className="mr-1 text-slate-500">▸</span>{ig.itemKey}
+                              <span className="ml-2 text-[11px] font-normal text-slate-500">
+                                ({ig.rows.length} baris)
+                              </span>
+                            </TableCell>
+                            <TableCell colSpan={3} className="text-center font-semibold text-slate-800 text-[13px]">
+                              Qty: {ig.totalQty}
+                            </TableCell>
+                            <TableCell colSpan={3} className="text-right font-semibold text-slate-800 text-[13px]">
+                              {formatCurrency(ig.totalValue)}
+                            </TableCell>
+                          </TableRow>
+                          {/* Level 3: baris item, qty tertinggi -> terendah */}
+                          {ig.rows.map((item, idx) => renderDetailRow(item, `row-${vg.vehicleKey}-${ig.itemKey}-${idx}`))}
+                        </Fragment>
+                      ))}
+                    </Fragment>
+                  ))
+                )
+              ) : data.length === 0 ? (
                 <TableRow><TableCell colSpan={16} className="text-center py-8">Tidak ada data.</TableCell></TableRow>
               ) : (
-                data.map((item, idx) => (
-                  <TableRow key={idx}>
-                    <TableCell>{formatDate(item.po_date || item.po_created_at)}</TableCell>
-                    <TableCell className="font-medium">{item.po_number}</TableCell>
-                    <TableCell>{item.supplier_name}</TableCell>
-                    <TableCell>{String(item.po_status || '-')}</TableCell>
-                    <TableCell>{getPaymentStatusLabel(item)}</TableCell>
-                    <TableCell>{item.wo_number || '-'}</TableCell>
-                    <TableCell>{getVehicleGroupLabel(item)}</TableCell>
-                    <TableCell>
-                      <div className="font-medium">{item.license_plate || '-'}</div>
-                      <div className="text-xs text-gray-500">{item.vehicle_brand_type || '-'}</div>
-                    </TableCell>
-                    <TableCell>{item.item_type || '-'}</TableCell>
-                    <TableCell>
-                      <div className="font-medium">{item.item_name || ''}</div>
-                      <div className="text-xs text-gray-500">
-                        {(() => {
-                          const code = String(item.item_code || '').trim();
-                          const merk = String(item.item_brand || '').trim();
-                          if (code && merk) return `${code} • ${merk}`;
-                          if (merk) return merk;
-                          return code;
-                        })()}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {Number(item.qty || 0)} <span className="text-xs text-gray-500">{item.unit || ''}</span>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {Number(item.received_qty || 0)} <span className="text-xs text-gray-500">{item.unit || ''}</span>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {Number(item.returned_qty || 0)} <span className="text-xs text-gray-500">{item.unit || ''}</span>
-                    </TableCell>
-                    <TableCell>
-                      {(() => {
-                        const s = getReceiveStatus(item);
-                        const cls =
-                          s === 'Sudah'
-                            ? 'bg-green-100 text-green-800'
-                            : s === 'Parsial'
-                              ? 'bg-yellow-100 text-yellow-800'
-                              : s === 'Belum'
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-slate-100 text-slate-700';
-                        return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${cls}`}>{s}</span>;
-                      })()}
-                    </TableCell>
-                    <TableCell className="text-right">{formatCurrency(Number(item.unit_price || 0))}</TableCell>
-                    <TableCell className="text-right font-bold">{formatCurrency(Number(item.total_price || 0))}</TableCell>
-                  </TableRow>
-                ))
+                data.map((item, idx) => renderDetailRow(item, idx))
               )}
             </TableBody>
           </Table>
 
           <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
             <div className="text-sm text-muted-foreground">
-              {totalRows === 0
-                ? 'Tidak ada data'
-                : `Menampilkan ${(page - 1) * pageSize + 1}-${Math.min((page - 1) * pageSize + data.length, totalRows)} dari ${totalRows} baris`}
+              {viewMode === 'GROUP'
+                ? (groupedLoading
+                    ? 'Memuat data terkelompok...'
+                    : groupedRowCount === 0
+                      ? 'Tidak ada data'
+                      : `Menampilkan ${groupedRowCount} baris dalam ${groupedData.length} group kendaraan (R2/R4 -> group item sejenis -> qty desc)`)
+                : (totalRows === 0
+                    ? 'Tidak ada data'
+                    : `Menampilkan ${(page - 1) * pageSize + 1}-${Math.min((page - 1) * pageSize + data.length, totalRows)} dari ${totalRows} baris`)}
             </div>
+            {viewMode === 'DETAIL' && (
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -388,6 +685,7 @@ export default function PurchaseDetailReport() {
                 Berikutnya
               </Button>
             </div>
+            )}
           </div>
         </CardContent>
       </Card>
