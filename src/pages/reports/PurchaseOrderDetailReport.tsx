@@ -227,20 +227,20 @@ function GroupedDetailRows({ vg }: { vg: GroupedVehicle }) {
     <>
       {/* Level 1: Group Kendaraan (R2/R4) */}
       <TableRow className="bg-blue-700 hover:bg-blue-700">
-        <TableCell colSpan={7} className="text-white font-bold text-[13px]">
+        <TableCell colSpan={7} className="text-white font-bold text-[12px]">
           GROUP KENDARAAN: {vg.vehicleKey}
           <span className="ml-2 text-[11px] font-normal text-blue-100">({vg.rowCount} baris item)</span>
         </TableCell>
         <TableCell className="text-center">
           <GroupBadge group={vg.vehicleKey} />
         </TableCell>
-        <TableCell colSpan={2} className="text-center text-white font-bold text-[13px]">
+        <TableCell colSpan={2} className="text-center text-white font-bold text-[12px]">
           Qty: {vg.totalQty}
         </TableCell>
         <TableCell colSpan={2} className="text-white text-[11px] font-normal text-blue-100">
           {vg.items.length} item sejenis
         </TableCell>
-        <TableCell className="text-right text-white font-bold text-[13px]">
+        <TableCell className="text-right text-white font-bold text-[12px]">
           {new Intl.NumberFormat('id-ID').format(vg.totalValue)}
         </TableCell>
       </TableRow>
@@ -248,18 +248,18 @@ function GroupedDetailRows({ vg }: { vg: GroupedVehicle }) {
         <Fragment key={`ig-${vg.vehicleKey}-${ig.itemKey}`}>
           {/* Level 2: Group Item Sejenis */}
           <TableRow className="bg-slate-200 hover:bg-slate-200">
-            <TableCell colSpan={7} className="font-semibold text-slate-800 text-[13px]">
+            <TableCell colSpan={7} className="font-semibold text-slate-800 text-[12px]">
               <span className="mr-1 text-slate-500">▸</span>{ig.itemKey}
               <span className="ml-2 text-[11px] font-normal text-slate-500">({ig.rows.length} baris)</span>
             </TableCell>
             <TableCell className="text-center">
               <GroupBadge group={vg.vehicleKey} />
             </TableCell>
-            <TableCell colSpan={2} className="text-center font-semibold text-slate-800 text-[13px]">
+            <TableCell colSpan={2} className="text-center font-semibold text-slate-800 text-[12px]">
               Qty: {ig.totalQty}
             </TableCell>
             <TableCell colSpan={2} />
-            <TableCell className="text-right font-semibold text-slate-800 text-[13px]">
+            <TableCell className="text-right font-semibold text-slate-800 text-[12px]">
               {new Intl.NumberFormat('id-ID').format(ig.totalValue)}
             </TableCell>
           </TableRow>
@@ -1098,7 +1098,7 @@ export default function PurchaseOrderDetailReport() {
                             </span>
                             <span className="text-xs text-slate-500">{g.itemCount} part</span>
                           </div>
-                          <div className="mt-1 text-[13px] text-slate-600">
+                          <div className="mt-1 text-[12px] text-slate-600">
                             Qty total: <b>{new Intl.NumberFormat('id-ID').format(g.totalQty)}</b>
                           </div>
                         </div>
@@ -1116,10 +1116,10 @@ export default function PurchaseOrderDetailReport() {
                       {summaryByItemSimilar.slice(0, 15).map((it, idx) => (
                         <div key={it.key} className="rounded-md bg-white p-2 shadow-sm">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-[13px] font-medium text-slate-700">
+                            <span className="truncate text-[12px] font-medium text-slate-700">
                               <span className="mr-1 text-slate-400">{idx + 1}.</span>{it.key}
                             </span>
-                            <span className="shrink-0 text-[13px] font-bold text-emerald-700">
+                            <span className="shrink-0 text-[12px] font-bold text-emerald-700">
                               {new Intl.NumberFormat('id-ID').format(it.totalQty)}
                             </span>
                           </div>
@@ -1149,7 +1149,7 @@ export default function PurchaseOrderDetailReport() {
                                 }`}>
                                   {idx + 1}
                                 </span>
-                                <span className="truncate text-[13px] font-semibold text-slate-800">{t.name}</span>
+                                <span className="truncate text-[12px] font-semibold text-slate-800">{t.name}</span>
                               </div>
                               <div className="mt-1 pl-6 text-[11px] text-slate-500">
                                 {t.itemSejenis} • {t.vehicleGroups.join(', ')}

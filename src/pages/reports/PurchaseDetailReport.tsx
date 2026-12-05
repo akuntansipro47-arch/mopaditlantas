@@ -657,7 +657,7 @@ export default function PurchaseDetailReport() {
                         </span>
                         <span className="text-xs text-slate-500">{g.rowCount} baris • {g.itemSimilarCount} item</span>
                       </div>
-                      <div className="mt-1 flex items-center justify-between text-[13px]">
+                      <div className="mt-1 flex items-center justify-between text-[12px]">
                         <span className="text-slate-600">Qty total: <b>{g.totalQty}</b></span>
                         <span className="font-semibold text-slate-800">{formatCurrency(g.totalValue)}</span>
                       </div>
@@ -673,10 +673,10 @@ export default function PurchaseDetailReport() {
                   {summaryItemSimilar.slice(0, 15).map((it, idx) => (
                     <div key={it.key} className="rounded-md bg-white p-2 shadow-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[13px] font-medium text-slate-700">
+                        <span className="truncate text-[12px] font-medium text-slate-700">
                           <span className="mr-1 text-slate-400">{idx + 1}.</span>{it.key}
                         </span>
-                        <span className="shrink-0 text-[13px] font-bold text-emerald-700">{it.totalQty}</span>
+                        <span className="shrink-0 text-[12px] font-bold text-emerald-700">{it.totalQty}</span>
                       </div>
                       <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-500">
                         <span>{it.vehicleKeys.join(', ')} • {it.rowCount} baris</span>
@@ -703,7 +703,7 @@ export default function PurchaseDetailReport() {
                             <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${idx === 0 ? 'bg-amber-500 text-white' : idx === 1 ? 'bg-slate-400 text-white' : 'bg-orange-400 text-white'}`}>
                               {idx + 1}
                             </span>
-                            <span className="truncate text-[13px] font-semibold text-slate-800">{t.name}</span>
+                            <span className="truncate text-[12px] font-semibold text-slate-800">{t.name}</span>
                           </div>
                           <div className="mt-1 pl-6 text-[11px] text-slate-500">
                             {t.itemSimilar} • {t.vehicleKeys.join(', ')}
@@ -767,16 +767,16 @@ export default function PurchaseDetailReport() {
                     <Fragment key={`vg-${vg.vehicleKey}`}>
                       {/* Header Level 1: Group Kendaraan */}
                       <TableRow className="bg-blue-700 hover:bg-blue-700">
-                        <TableCell colSpan={10} className="text-white font-bold text-[13px]">
+                        <TableCell colSpan={10} className="text-white font-bold text-[12px]">
                           GROUP KENDARAAN: {vg.vehicleKey}
                           <span className="ml-2 text-[11px] font-normal text-blue-100">
                             ({vg.rowCount} baris item)
                           </span>
                         </TableCell>
-                        <TableCell colSpan={3} className="text-center text-white font-bold text-[13px]">
+                        <TableCell colSpan={3} className="text-center text-white font-bold text-[12px]">
                           Qty: {vg.totalQty}
                         </TableCell>
-                        <TableCell colSpan={3} className="text-right text-white font-bold text-[13px]">
+                        <TableCell colSpan={3} className="text-right text-white font-bold text-[12px]">
                           {formatCurrency(vg.totalValue)}
                         </TableCell>
                       </TableRow>
@@ -784,16 +784,16 @@ export default function PurchaseDetailReport() {
                         <Fragment key={`ig-${vg.vehicleKey}-${ig.itemKey}`}>
                           {/* Header Level 2: Group Item Sejenis */}
                           <TableRow className="bg-slate-200 hover:bg-slate-200">
-                            <TableCell colSpan={10} className="font-semibold text-slate-800 text-[13px]">
+                            <TableCell colSpan={10} className="font-semibold text-slate-800 text-[12px]">
                               <span className="mr-1 text-slate-500">▸</span>{ig.itemKey}
                               <span className="ml-2 text-[11px] font-normal text-slate-500">
                                 ({ig.rows.length} baris)
                               </span>
                             </TableCell>
-                            <TableCell colSpan={3} className="text-center font-semibold text-slate-800 text-[13px]">
+                            <TableCell colSpan={3} className="text-center font-semibold text-slate-800 text-[12px]">
                               Qty: {ig.totalQty}
                             </TableCell>
-                            <TableCell colSpan={3} className="text-right font-semibold text-slate-800 text-[13px]">
+                            <TableCell colSpan={3} className="text-right font-semibold text-slate-800 text-[12px]">
                               {formatCurrency(ig.totalValue)}
                             </TableCell>
                           </TableRow>

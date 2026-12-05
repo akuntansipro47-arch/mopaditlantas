@@ -955,7 +955,7 @@ export default function Dashboard() {
       {warnings.length > 0 ? (
         <Card>
           <CardHeader className="px-3 py-2">
-            <CardTitle className="text-[13px] font-semibold">Sebagian data Dashboard tidak bisa dimuat</CardTitle>
+            <CardTitle className="text-[12px] font-semibold">Sebagian data Dashboard tidak bisa dimuat</CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3 pt-0">
             <div className="text-[11px] text-slate-600">
@@ -1019,7 +1019,7 @@ export default function Dashboard() {
       <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-7">
         <Card className="lg:col-span-4">
           <CardHeader className="px-3 py-2">
-            <CardTitle className="text-[13px] font-semibold">Total Pembelanjaan (PO) per Bulan</CardTitle>
+            <CardTitle className="text-[12px] font-semibold">Total Pembelanjaan (PO) per Bulan</CardTitle>
           </CardHeader>
           <CardContent className="px-1.5 pb-1.5 pt-0">
             <ResponsiveContainer width="100%" height={180}>
@@ -1035,7 +1035,7 @@ export default function Dashboard() {
         </Card>
         <Card className="lg:col-span-3">
           <CardHeader className="px-3 py-2">
-            <CardTitle className="text-[13px] font-semibold">Lead Time Kendaraan (WIP)</CardTitle>
+            <CardTitle className="text-[12px] font-semibold">Lead Time Kendaraan (WIP)</CardTitle>
           </CardHeader>
           <CardContent className="px-2.5 pb-2 pt-0">
             <Table className="[&_td]:px-1.5 [&_td]:py-0.5 [&_td]:text-[11px] [&_th]:h-7 [&_th]:px-1.5 [&_th]:text-[10px]" containerClassName="max-h-[200px]">
@@ -1107,7 +1107,7 @@ export default function Dashboard() {
       <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-7">
         <Card className="lg:col-span-4">
           <CardHeader className="px-3 py-2">
-            <CardTitle className="text-[13px] font-semibold">Pendapatan vs HPP (30 Hari)</CardTitle>
+            <CardTitle className="text-[12px] font-semibold">Pendapatan vs HPP (30 Hari)</CardTitle>
           </CardHeader>
           <CardContent className="px-1.5 pb-1.5 pt-0">
             <ResponsiveContainer width="100%" height={150}>
@@ -1128,7 +1128,7 @@ export default function Dashboard() {
         </Card>
         <Card className="lg:col-span-3">
           <CardHeader className="px-3 py-2">
-            <CardTitle className="text-[13px] font-semibold">Pelanggan (30 Hari)</CardTitle>
+            <CardTitle className="text-[12px] font-semibold">Pelanggan (30 Hari)</CardTitle>
           </CardHeader>
           <CardContent className="px-2.5 pb-2 pt-0">
             {loading ? (
@@ -1177,7 +1177,7 @@ export default function Dashboard() {
       <div className="grid gap-2 md:grid-cols-1 lg:grid-cols-7">
         <Card className="lg:col-span-2">
           <CardHeader className="px-3 py-2">
-            <CardTitle className="text-[13px] font-semibold">Top 15 Fast Moving Items (Periode Berjalan)</CardTitle>
+            <CardTitle className="text-[12px] font-semibold">Top 15 Fast Moving Items (Periode Berjalan)</CardTitle>
           </CardHeader>
           <CardContent className="px-2.5 pb-2 pt-0">
             {loading ? (
@@ -1198,7 +1198,7 @@ export default function Dashboard() {
         </Card>
         <Card className="lg:col-span-2">
           <CardHeader className="px-3 py-2">
-            <CardTitle className="text-[13px] font-semibold">Stok Kritis (Top 10)</CardTitle>
+            <CardTitle className="text-[12px] font-semibold">Stok Kritis (Top 10)</CardTitle>
           </CardHeader>
           <CardContent className="px-2.5 pb-2 pt-0">
             {loading ? (
@@ -1240,7 +1240,7 @@ export default function Dashboard() {
         </Card>
         <Card className="lg:col-span-3">
           <CardHeader className="px-3 py-2">
-            <CardTitle className="text-[13px] font-semibold">Laporan Progress Kendaraan Bulanan</CardTitle>
+            <CardTitle className="text-[12px] font-semibold">Laporan Progress Kendaraan Bulanan</CardTitle>
           </CardHeader>
           <CardContent className="px-2.5 pb-2 pt-0">
           <Table className="[&_td]:px-1.5 [&_td]:py-0.5 [&_td]:text-[11px] [&_th]:h-7 [&_th]:px-1.5 [&_th]:text-[10px]" containerClassName="max-h-[200px]">
@@ -1284,7 +1284,7 @@ export default function Dashboard() {
         <Card className="lg:col-span-7">
           <CardHeader className="px-3 py-2">
             <div className="flex items-center justify-between gap-3">
-              <CardTitle className="text-[13px] font-semibold">Unit dengan WO Berulang (Nopol Sama)</CardTitle>
+              <CardTitle className="text-[12px] font-semibold">Unit dengan WO Berulang (Nopol Sama)</CardTitle>
               <Button
                 type="button"
                 variant="outline"

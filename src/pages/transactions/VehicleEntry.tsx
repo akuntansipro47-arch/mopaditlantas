@@ -2490,7 +2490,7 @@ export default function VehicleEntryPage() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
-            <Table className="[&_td]:px-3 [&_td]:py-1.5 [&_td]:text-[13px] [&_th]:h-9 [&_th]:px-3 [&_th]:text-[11px]">
+            <Table className="[&_td]:px-2.5 [&_td]:py-1 [&_td]:text-[12px] [&_th]:h-8 [&_th]:px-2.5 [&_th]:text-[10px]">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[120px]">No. Entry</TableHead>
@@ -2631,7 +2631,7 @@ export default function VehicleEntryPage() {
                   {infoItems.map((it) => (
                     <div key={it.label} className="rounded-md border bg-slate-50/60 px-2.5 py-1.5">
                       <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{it.label}</div>
-                      <div className="text-[13px] font-semibold text-slate-800 break-words">{it.value}</div>
+                      <div className="text-[12px] font-semibold text-slate-800 break-words">{it.value}</div>
                     </div>
                   ))}
                 </div>
@@ -2645,7 +2645,7 @@ export default function VehicleEntryPage() {
                         return (
                           <div key={job.id || idx} className="px-3 py-1.5 flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <div className="text-[13px] font-medium">
+                              <div className="text-[12px] font-medium">
                                 {displayJobName(job.job_types?.job_name) || '-'}
                                 {job.value_only ? (
                                   <span className="ml-1 text-[10px] text-muted-foreground">(N/A)</span>
@@ -2680,7 +2680,7 @@ export default function VehicleEntryPage() {
                       {parts.map((part: any, idx: number) => (
                         <div key={part.id || idx} className="px-3 py-1.5 flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="text-[13px] font-medium">{part.item_name || '-'}</div>
+                            <div className="text-[12px] font-medium">{part.item_name || '-'}</div>
                             <div className="text-[11px] text-muted-foreground">
                               {Number(part.qty || 0)} x {formatCurrency(Number(part.estimated_price || 0))}
                               {part.value_only ? ' • N/A' : ''}
@@ -2713,7 +2713,7 @@ export default function VehicleEntryPage() {
                         return (
                           <div key={r.id} className="rounded-md border p-2.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="font-semibold text-[13px]">Perubahan ke-{r.revision_no}</div>
+                              <div className="font-semibold text-[12px]">Perubahan ke-{r.revision_no}</div>
                               <div className="text-[11px] text-muted-foreground">{formatDate(r.changed_at)}</div>
                             </div>
                             <div className="text-[11px] text-muted-foreground mt-0.5">

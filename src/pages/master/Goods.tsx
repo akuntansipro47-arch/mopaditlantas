@@ -283,7 +283,7 @@ export default function Goods() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
-            <Table className="[&_td]:px-3 [&_td]:py-1.5 [&_td]:text-[13px] [&_th]:h-9 [&_th]:px-3 [&_th]:text-[11px]">
+            <Table className="[&_td]:px-2.5 [&_td]:py-1 [&_td]:text-[12px] [&_th]:h-8 [&_th]:px-2.5 [&_th]:text-[10px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Kode Barang</TableHead>

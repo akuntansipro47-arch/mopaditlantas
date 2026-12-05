@@ -8,7 +8,7 @@ const Table = React.forwardRef<
   <div className={cn("table-scroll relative w-full max-h-[560px] overflow-auto rounded-md [-webkit-overflow-scrolling:touch]", containerClassName)}>
     <table
       ref={ref}
-      className={cn("w-full min-w-max caption-bottom text-xs sm:min-w-full sm:text-[13px]", className)}
+      className={cn("w-full min-w-max caption-bottom font-sans text-[11px] [font-variant-numeric:tabular-nums] sm:min-w-full sm:text-[12px]", className)}
       {...props}
     />
   </div>
@@ -72,7 +72,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "sticky top-0 z-10 h-9 whitespace-nowrap bg-slate-50 px-3 py-1.5 text-left align-middle text-[11px] font-medium text-slate-500 [&:has([role=checkbox])]:pr-0",
+      "sticky top-0 z-10 h-8 whitespace-nowrap bg-slate-50 px-2.5 py-1 text-left align-middle text-[10px] font-medium uppercase tracking-wide text-slate-500 [&:has([role=checkbox])]:pr-0",
       className
     )}
     {...props}
@@ -86,7 +86,7 @@ const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn("px-3 py-1.5 align-middle text-[13px] [&:has([role=checkbox])]:pr-0", className)}
+    className={cn("px-2.5 py-1 align-middle text-[12px] [&:has([role=checkbox])]:pr-0", className)}
     {...props}
   />
 ))
