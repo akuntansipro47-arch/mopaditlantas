@@ -1247,14 +1247,14 @@ export default function WorkOrder() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border">
-            <Table>
+            <Table className="[&_td]:px-3 [&_td]:py-1.5 [&_td]:text-[13px] [&_th]:h-9 [&_th]:px-3 [&_th]:text-[11px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[150px]">No. WO</TableHead>
-                  <TableHead className="w-[100px]">Tanggal</TableHead>
-                  <TableHead className="min-w-[200px]">Kendaraan</TableHead>
+                  <TableHead className="w-[160px]">No. WO</TableHead>
+                  <TableHead className="w-[110px]">Tanggal</TableHead>
+                  <TableHead className="min-w-[220px]">Kendaraan</TableHead>
                   <TableHead className="w-[150px]">Mekanik</TableHead>
-                  <TableHead className="w-[160px]">Status</TableHead>
+                  <TableHead className="w-[170px]">Status</TableHead>
                   <TableHead className="w-[240px] text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
@@ -1264,12 +1264,12 @@ export default function WorkOrder() {
                 ) : (
                   filteredWOs.map((item) => (
                     <TableRow key={item.id}>
-                      <TableCell className="font-medium">{item.wo_number}</TableCell>
-                      <TableCell>{formatDate(item.work_date)}</TableCell>
+                      <TableCell className="whitespace-nowrap font-medium">{item.wo_number}</TableCell>
+                      <TableCell className="whitespace-nowrap">{formatDate(item.work_date)}</TableCell>
                       <TableCell>
                         <div className="leading-tight">
                           <div className="font-medium">{item.vehicle_entries?.vehicles?.license_plate}</div>
-                          <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <div className="flex items-center gap-1 text-[12px] text-muted-foreground">
                             <span>{item.vehicle_entries?.nota_dinas_number || '-'}</span>
                             {(() => {
                               const ve: any = item.vehicle_entries as any;
@@ -1294,14 +1294,14 @@ export default function WorkOrder() {
                         <div className="flex flex-col items-start gap-1">
                           <Badge
                             variant={item.status === 'OPEN' ? 'secondary' : item.status === 'IN_PROGRESS' ? 'default' : 'outline'}
-                            className={item.status === 'COMPLETED' ? 'bg-green-100 text-green-800 border-transparent' : ''}
+                            className={`text-[11px] ${item.status === 'COMPLETED' ? 'bg-green-100 text-green-800 border-transparent' : ''}`}
                           >
                             {getWorkOrderStatusLabel(item.status)}
                           </Badge>
                           {item.issuancePending && item.status !== 'COMPLETED' && (
                             <Badge
                               variant="outline"
-                              className="gap-1 border-red-200 bg-red-50 text-[10px] text-red-700"
+                              className="gap-1 border-red-200 bg-red-50 text-[11px] font-medium text-red-700"
                               title={`Belum dilakukan sebelum close WO:\n- ${(item.issuanceMissing || []).join('\n- ')}`}
                             >
                               <AlertTriangle className="h-3 w-3" />
