@@ -142,9 +142,9 @@ export default function PurchaseDetailReport() {
   });
 
   // Mode "Kelompokkan": ambil seluruh baris (tanpa paginasi server) agar sorting/grouping konsisten antar halaman.
+  // Juga dipakai untuk panel Ringkasan (R2/R4, item sejenis, top 3 qty) sehingga selalu aktif.
   const groupedQuery = useQuery({
     queryKey: ['purchaseDetailReportGrouped', dateRange.start, dateRange.end, supplierFilter, debouncedSearch],
-    enabled: viewMode === 'GROUP',
     queryFn: async () => {
       const p_start_date = dateRange.start || null;
       const p_end_date = dateRange.end || null;
@@ -347,6 +347,69 @@ export default function PurchaseDetailReport() {
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupedQuery.data, goodsGroupMap, jobGroupMap]);
+
+  // ===== Panel Ringkasan: Group R2/R4, Item Sejenis, Top 3 Qty Tertinggi =====
+  const summaryGroups = useMemo(() => {
+    const map = new Map<string, { key: string; rowCount: number; itemSimilarCount: number; totalQty: number; totalValue: number }>();
+    groupedData.forEach((v) => {
+      const cur = map.get(v.vehicleKey) || { key: v.vehicleKey, rowCount: 0, itemSimilarCount: 0, totalQty: 0, totalValue: 0 };
+      cur.rowCount += v.rowCount;
+      cur.itemSimilarCount += v.items.length;
+      cur.totalQty += v.totalQty;
+      cur.totalValue += v.totalValue;
+      map.set(v.vehicleKey, cur);
+    });
+    const order = (k: string) => {
+      const u = String(k || '').toUpperCase();
+      if (u === 'R2') return 0;
+      if (u === 'R4') return 1;
+      return 2;
+    };
+    return Array.from(map.values()).sort((a, b) => order(a.key) - order(b.key) || String(a.key).localeCompare(String(b.key)));
+  }, [groupedData]);
+
+  // Item sejenis (digabung lintas group kendaraan) diurutkan qty total tertinggi
+  const summaryItemSimilar = useMemo(() => {
+    const map = new Map<string, { key: string; vehicleKeys: Set<string>; rowCount: number; totalQty: number; totalValue: number }>();
+    groupedData.forEach((v) => {
+      v.items.forEach((i) => {
+        const cur = map.get(i.itemKey) || { key: i.itemKey, vehicleKeys: new Set<string>(), rowCount: 0, totalQty: 0, totalValue: 0 };
+        cur.vehicleKeys.add(v.vehicleKey);
+        cur.rowCount += i.rows.length;
+        cur.totalQty += i.totalQty;
+        cur.totalValue += i.totalValue;
+        map.set(i.itemKey, cur);
+      });
+    });
+    return Array.from(map.values())
+      .map((x) => ({ ...x, vehicleKeys: Array.from(x.vehicleKeys) }))
+      .sort((a, b) => b.totalQty - a.totalQty || b.totalValue - a.totalValue || a.key.localeCompare(b.key));
+  }, [groupedData]);
+
+  // Top 3 qty tertinggi (per nama item, digabung lintas PO & group)
+  const top3Qty = useMemo(() => {
+    const map = new Map<string, { name: string; itemSimilar: string; vehicleKeys: Set<string>; totalQty: number; totalValue: number; units: Set<string> }>();
+    groupedData.forEach((v) => {
+      v.items.forEach((i) => {
+        i.rows.forEach((r) => {
+          const name = String(r.item_name || '').trim() || '-';
+          const key = name.toLowerCase();
+          const cur = map.get(key) || { name, itemSimilar: i.itemKey, vehicleKeys: new Set<string>(), totalQty: 0, totalValue: 0, units: new Set<string>() };
+          cur.vehicleKeys.add(v.vehicleKey);
+          cur.totalQty += Number(r.qty || 0);
+          cur.totalValue += Number(r.total_price || 0);
+          if (r.unit) cur.units.add(String(r.unit));
+          map.set(key, cur);
+        });
+      });
+    });
+    return Array.from(map.values())
+      .map((x) => ({ ...x, vehicleKeys: Array.from(x.vehicleKeys), unit: Array.from(x.units)[0] || '' }))
+      .sort((a, b) => b.totalQty - a.totalQty || b.totalValue - a.totalValue)
+      .slice(0, 3);
+  }, [groupedData]);
+
+  const summaryLoading = groupedQuery.isLoading;
 
   const totalDiff = totalAmount - totalReceivedValue;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
@@ -564,6 +627,102 @@ export default function PurchaseDetailReport() {
           <CardContent><div className="text-2xl font-bold">{formatCurrency(totalDiff)}</div></CardContent>
         </Card>
       </div>
+
+      {/* Panel Ringkasan: Group Kendaraan R2/R4, Item Sejenis, Top 3 Qty Tertinggi */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle>Ringkasan Analisa Pembelian</CardTitle>
+            <span className="text-xs text-muted-foreground">
+              {summaryLoading ? 'Memuat...' : `${groupedData.length} group kendaraan • ${summaryItemSimilar.length} item sejenis`}
+            </span>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {summaryLoading ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">Memuat ringkasan...</div>
+          ) : summaryGroups.length === 0 ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">Tidak ada data.</div>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-3">
+              {/* 1. Group Kendaraan R2/R4 */}
+              <div className="rounded-md border border-blue-200 bg-blue-50/50 p-3">
+                <div className="mb-2 text-xs font-bold uppercase tracking-wide text-blue-800">1. Group Kendaraan (R2/R4)</div>
+                <div className="space-y-2">
+                  {summaryGroups.map((g) => (
+                    <div key={g.key} className="rounded-md bg-white p-2 shadow-sm">
+                      <div className="flex items-center justify-between">
+                        <span className={`text-sm font-bold ${String(g.key).toUpperCase() === 'R4' ? 'text-orange-600' : String(g.key).toUpperCase() === 'R2' ? 'text-emerald-600' : 'text-slate-600'}`}>
+                          {g.key}
+                        </span>
+                        <span className="text-xs text-slate-500">{g.rowCount} baris • {g.itemSimilarCount} item</span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[13px]">
+                        <span className="text-slate-600">Qty total: <b>{g.totalQty}</b></span>
+                        <span className="font-semibold text-slate-800">{formatCurrency(g.totalValue)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Item Sejenis */}
+              <div className="rounded-md border border-emerald-200 bg-emerald-50/50 p-3">
+                <div className="mb-2 text-xs font-bold uppercase tracking-wide text-emerald-800">2. Item Sejenis (Qty Tertinggi)</div>
+                <div className="max-h-[260px] space-y-1.5 overflow-auto pr-1">
+                  {summaryItemSimilar.slice(0, 15).map((it, idx) => (
+                    <div key={it.key} className="rounded-md bg-white p-2 shadow-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[13px] font-medium text-slate-700">
+                          <span className="mr-1 text-slate-400">{idx + 1}.</span>{it.key}
+                        </span>
+                        <span className="shrink-0 text-[13px] font-bold text-emerald-700">{it.totalQty}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-500">
+                        <span>{it.vehicleKeys.join(', ')} • {it.rowCount} baris</span>
+                        <span>{formatCurrency(it.totalValue)}</span>
+                      </div>
+                    </div>
+                  ))}
+                  {summaryItemSimilar.length === 0 && <div className="py-3 text-center text-xs text-slate-500">Tidak ada data.</div>}
+                </div>
+                {summaryItemSimilar.length > 15 && (
+                  <div className="mt-2 text-[11px] text-slate-500">Menampilkan 15 dari {summaryItemSimilar.length} item sejenis.</div>
+                )}
+              </div>
+
+              {/* 3. Top 3 Qty Tertinggi */}
+              <div className="rounded-md border border-amber-200 bg-amber-50/50 p-3">
+                <div className="mb-2 text-xs font-bold uppercase tracking-wide text-amber-800">3. Top 3 Qty Tertinggi</div>
+                <div className="space-y-2">
+                  {top3Qty.map((t, idx) => (
+                    <div key={t.name.toLowerCase()} className={`rounded-md p-2 shadow-sm ${idx === 0 ? 'bg-amber-100 ring-1 ring-amber-300' : 'bg-white'}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${idx === 0 ? 'bg-amber-500 text-white' : idx === 1 ? 'bg-slate-400 text-white' : 'bg-orange-400 text-white'}`}>
+                              {idx + 1}
+                            </span>
+                            <span className="truncate text-[13px] font-semibold text-slate-800">{t.name}</span>
+                          </div>
+                          <div className="mt-1 pl-6 text-[11px] text-slate-500">
+                            {t.itemSimilar} • {t.vehicleKeys.join(', ')}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="text-base font-bold text-amber-700">{t.totalQty} <span className="text-[11px] font-normal text-slate-500">{t.unit}</span></div>
+                          <div className="text-[11px] text-slate-500">{formatCurrency(t.totalValue)}</div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {top3Qty.length === 0 && <div className="py-3 text-center text-xs text-slate-500">Tidak ada data.</div>}
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="pb-3">
