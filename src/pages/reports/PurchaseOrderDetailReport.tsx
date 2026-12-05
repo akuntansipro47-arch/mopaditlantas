@@ -177,6 +177,21 @@ function buildGroupedRows(rows: ReportData[]): GroupedVehicle[] {
   return out;
 }
 
+function GroupBadge({ group }: { group: string }) {
+  const g = String(group || '-').toUpperCase();
+  return (
+    <span
+      className={`inline-block px-1.5 py-0.5 text-[11px] font-semibold rounded ${
+        g === 'R4' ? 'bg-orange-100 text-orange-700' :
+        g === 'R2' ? 'bg-emerald-100 text-emerald-700' :
+        'bg-gray-100 text-gray-600'
+      }`}
+    >
+      {group || '-'}
+    </span>
+  );
+}
+
 function DetailRow({ item }: { item: ReportData }) {
   return (
     <TableRow key={item.id}>
@@ -187,6 +202,7 @@ function DetailRow({ item }: { item: ReportData }) {
       <TableCell>{item.nopol}</TableCell>
       <TableCell>{item.no_wo}</TableCell>
       <TableCell>{item.nama_barang}</TableCell>
+      <TableCell><GroupBadge group={resolveVehicleGroup(item)} /></TableCell>
       <TableCell className="text-right">{item.qty}</TableCell>
       <TableCell className="text-right">{item.diterima}</TableCell>
       <TableCell>
@@ -215,6 +231,9 @@ function GroupedDetailRows({ vg }: { vg: GroupedVehicle }) {
           GROUP KENDARAAN: {vg.vehicleKey}
           <span className="ml-2 text-[11px] font-normal text-blue-100">({vg.rowCount} baris item)</span>
         </TableCell>
+        <TableCell className="text-center">
+          <GroupBadge group={vg.vehicleKey} />
+        </TableCell>
         <TableCell colSpan={2} className="text-center text-white font-bold text-[13px]">
           Qty: {vg.totalQty}
         </TableCell>
@@ -232,6 +251,9 @@ function GroupedDetailRows({ vg }: { vg: GroupedVehicle }) {
             <TableCell colSpan={7} className="font-semibold text-slate-800 text-[13px]">
               <span className="mr-1 text-slate-500">▸</span>{ig.itemKey}
               <span className="ml-2 text-[11px] font-normal text-slate-500">({ig.rows.length} baris)</span>
+            </TableCell>
+            <TableCell className="text-center">
+              <GroupBadge group={vg.vehicleKey} />
             </TableCell>
             <TableCell colSpan={2} className="text-center font-semibold text-slate-800 text-[13px]">
               Qty: {ig.totalQty}
@@ -978,6 +1000,7 @@ export default function PurchaseOrderDetailReport() {
                     <TableHead className="min-w-[120px]">Nopol</TableHead>
                     <TableHead className="min-w-[150px]">No. WO</TableHead>
                     <TableHead className="min-w-[250px]">Nama Barang</TableHead>
+                    <TableHead className="w-[90px] text-center">Group</TableHead>
                     <TableHead className="w-[80px] text-right">Qty</TableHead>
                     <TableHead className="w-[80px] text-right">Diterima</TableHead>
                     <TableHead className="w-[120px]">Status Bayar</TableHead>
@@ -988,7 +1011,7 @@ export default function PurchaseOrderDetailReport() {
                 <TableBody>
                   {data.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={12} className="text-center h-24">
+                      <TableCell colSpan={13} className="text-center h-24">
                         Tidak ada data.
                       </TableCell>
                     </TableRow>
