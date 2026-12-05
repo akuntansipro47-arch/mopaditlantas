@@ -277,20 +277,20 @@ function Section({
     emerald: 'border-emerald-200 bg-emerald-50 text-emerald-900',
   };
   return (
-    <div className={`rounded-md border p-2.5 ${palette[color]}`}>
+    <div className={`rounded-md border p-2 ${palette[color]}`}>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[12px] font-bold">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold">
           {icon}
           <span>{title}</span>
         </div>
-        <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold">{count}</span>
+        <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-bold">{count}</span>
       </div>
-      <div className="max-h-[150px] space-y-1 overflow-auto pr-1">{children}</div>
+      <div className="max-h-[110px] space-y-0.5 overflow-auto pr-1">{children}</div>
       <Button
         type="button"
         variant="ghost"
         size="sm"
-        className="mt-1.5 h-6 w-full justify-between px-1.5 text-[11px] font-medium hover:bg-white/70"
+        className="mt-1 h-5 w-full justify-between px-1 text-[10px] font-medium hover:bg-white/70"
         onClick={onAction}
       >
         {actionLabel}
@@ -339,13 +339,13 @@ export function OperationalReminder() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[90vh] max-w-[calc(100vw-1rem)] overflow-y-auto p-4 sm:max-w-2xl">
+      <DialogContent className="max-h-[80vh] max-w-[calc(100vw-1rem)] overflow-y-auto p-3 sm:max-w-sm">
         <DialogHeader className="pr-6">
-          <DialogTitle className="flex items-center gap-2 text-base">
-            <BellRing className="h-4 w-4 text-amber-500" />
+          <DialogTitle className="flex items-center gap-2 text-sm">
+            <BellRing className="h-3.5 w-3.5 text-amber-500" />
             Pengingat Operasional
           </DialogTitle>
-          <DialogDescription className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+          <DialogDescription className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
             <span>
               {loading
                 ? 'Memuat data...'
@@ -368,14 +368,14 @@ export function OperationalReminder() {
         </DialogHeader>
 
         {loading && totalIssues === 0 ? (
-          <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
+          <div className="flex h-24 items-center justify-center text-[11px] text-muted-foreground">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Memuat data operasional...
           </div>
         ) : totalIssues === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
-            <CheckCircle2 className="h-8 w-8 text-emerald-500" />
-            <p className="text-sm font-medium text-slate-700">Semua operasional sudah beres</p>
-            <p className="text-[11px] text-slate-500">
+          <div className="flex flex-col items-center justify-center gap-1 py-5 text-center">
+            <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+            <p className="text-[13px] font-medium text-slate-700">Semua operasional sudah beres</p>
+            <p className="text-[10px] text-slate-500">
               Semua kendaraan sudah difoto, PO sudah close, dan barang keluar sudah selesai.
             </p>
           </div>
@@ -389,8 +389,8 @@ export function OperationalReminder() {
               actionLabel="Buka Estimasi Kendaraan"
               onAction={() => go('/transactions/entry')}
             >
-              {data.noPhotoEntries.slice(0, 8).map((e) => (
-                <div key={e.id} className="flex items-center justify-between gap-2 rounded bg-white/80 px-2 py-1 text-[11px]">
+              {data.noPhotoEntries.slice(0, 5).map((e) => (
+                <div key={e.id} className="flex items-center justify-between gap-2 rounded bg-white/80 px-1.5 py-0.5 text-[10px]">
                   <span className="truncate">
                     <b>{e.plate}</b>
                     <span className="text-slate-500"> • {e.entry_number || '-'}</span>
@@ -398,8 +398,8 @@ export function OperationalReminder() {
                   <span className="shrink-0 font-semibold text-amber-700">{e.photoCount}/{MIN_PHOTOS} foto</span>
                 </div>
               ))}
-              {data.noPhotoEntries.length > 8 && (
-                <div className="px-2 text-[10px] text-slate-500">+{data.noPhotoEntries.length - 8} kendaraan lainnya</div>
+              {data.noPhotoEntries.length > 5 && (
+                <div className="px-2 text-[10px] text-slate-500">+{data.noPhotoEntries.length - 5} kendaraan lainnya</div>
               )}
             </Section>
 
@@ -411,8 +411,8 @@ export function OperationalReminder() {
               actionLabel="Buka Purchase Order"
               onAction={() => go('/transactions/po')}
             >
-              {data.pendingPos.slice(0, 8).map((p) => (
-                <div key={p.id} className="flex items-center justify-between gap-2 rounded bg-white/80 px-2 py-1 text-[11px]">
+              {data.pendingPos.slice(0, 5).map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-2 rounded bg-white/80 px-1.5 py-0.5 text-[10px]">
                   <span className="truncate">
                     <b>{p.po_number}</b>
                     <span className="text-slate-500"> • {p.supplier || '-'}</span>
@@ -422,8 +422,8 @@ export function OperationalReminder() {
                   </span>
                 </div>
               ))}
-              {data.pendingPos.length > 8 && (
-                <div className="px-2 text-[10px] text-slate-500">+{data.pendingPos.length - 8} PO lainnya</div>
+              {data.pendingPos.length > 5 && (
+                <div className="px-2 text-[10px] text-slate-500">+{data.pendingPos.length - 5} PO lainnya</div>
               )}
             </Section>
 
@@ -435,8 +435,8 @@ export function OperationalReminder() {
               actionLabel="Buka Barang Keluar"
               onAction={() => go('/transactions/issue')}
             >
-              {data.unissuedWos.slice(0, 8).map((w) => (
-                <div key={w.id} className="rounded bg-white/80 px-2 py-1 text-[11px]">
+              {data.unissuedWos.slice(0, 5).map((w) => (
+                <div key={w.id} className="rounded bg-white/80 px-1.5 py-0.5 text-[10px]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate">
                       <b>{w.wo_number}</b>
@@ -447,16 +447,16 @@ export function OperationalReminder() {
                   <div className="truncate text-[10px] text-slate-500">{w.missingSample.join(', ')}</div>
                 </div>
               ))}
-              {data.unissuedWos.length > 8 && (
-                <div className="px-2 text-[10px] text-slate-500">+{data.unissuedWos.length - 8} WO lainnya</div>
+              {data.unissuedWos.length > 5 && (
+                <div className="px-2 text-[10px] text-slate-500">+{data.unissuedWos.length - 5} WO lainnya</div>
               )}
             </Section>
           </div>
         )}
 
         <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="text-[10px] text-slate-400">Pengingat muncul otomatis setiap 2 menit.</span>
-          <Button type="button" size="sm" className="h-7 text-[11px]" onClick={() => setOpen(false)}>
+          <span className="text-[9px] text-slate-400">Pengingat muncul otomatis setiap 2 menit.</span>
+          <Button type="button" size="sm" className="h-6 px-3 text-[10px]" onClick={() => setOpen(false)}>
             Tutup
           </Button>
         </div>
