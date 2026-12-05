@@ -528,7 +528,13 @@ export default function PurchaseOrderV2() {
       .filter((x: any) => Boolean(x.job_type_id) || Boolean(x.service_name));
 
     const partItems = parts
-      .filter((p: any) => p?.value_only !== true)
+      .filter((p: any) => {
+        if (p?.value_only === true) return false;
+        // Hanya part yang sumbernya "PO" (harus dibeli) yang masuk daftar item PO.
+        // Part Stok Gudang / Supply tidak perlu dibuat PO.
+        const sumber = String((p as any)?.sumber_part || 'PO').toUpperCase();
+        return sumber === 'PO';
+      })
       .map((p: any) => {
         const codeNorm = String(p?.item_code || '')
           .toLowerCase()
@@ -540,8 +546,6 @@ export default function PurchaseOrderV2() {
         const byNameExact = goodsList.find((g: any) => normalizeText(String(g.name || '')) === normalizeText(String(p.item_name || '')));
         const gid = String(p?.goods_id || '') || String(byCode?.id || '');
         const finalGid = gid || String(byNameExact?.id || '');
-        const sumberPart = String((p as any)?.sumber_part || 'PO').toUpperCase();
-        const sourceLocked = sumberPart === 'STOK_GUDANG' || sumberPart === 'SUPPLY';
         return {
           line_type: 'PART' as const,
           goods_id: finalGid || '',
@@ -552,9 +556,9 @@ export default function PurchaseOrderV2() {
           unit_price: '',
           estimated_name: p.item_name ? String(p.item_name) : '',
           from_work_order: true,
-          locked_unit_price: sourceLocked,
-          part_source: sumberPart,
-          source_locked: sourceLocked,
+          locked_unit_price: false,
+          part_source: 'PO',
+          source_locked: false,
         };
       })
       .filter((x: any) => Boolean(x.goods_id) || Boolean(x.estimated_name));
@@ -775,7 +779,7 @@ export default function PurchaseOrderV2() {
       const wo = workOrders.find((w: any) => String(w.id) === woId);
       const built = wo ? buildItemsFromWo(wo) : [];
       if (!wo || built.length === 0) {
-        toast.error('Item estimasi WO kosong / semua item N/A. Tidak bisa buat PO dari WO ini.');
+        toast.error('Tidak ada item estimasi dengan Sumber Part = PO. Item Stok Gudang/Supply tidak dibuatkan PO.');
         return;
       }
 
@@ -1272,7 +1276,7 @@ export default function PurchaseOrderV2() {
                                   setWoSearchOpen(false);
                                   const next = buildItemsFromWo(wo);
                                   if (next.length === 0) {
-                                    toast.error('Item estimasi WO kosong / semua item N/A. Tidak bisa buat PO dari WO ini.');
+                                    toast.error('Tidak ada item estimasi dengan Sumber Part = PO. Item Stok Gudang/Supply tidak dibuatkan PO.');
                                     setPoItems([{ line_type: 'PART', goods_id: '', job_type_id: '', service_name: '', brand: '', quantity: 1, unit_price: 0 }]);
                                     return;
                                   }
