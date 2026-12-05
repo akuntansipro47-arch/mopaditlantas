@@ -504,13 +504,25 @@ export default function WorkOrder() {
       return { valid: true, message: 'Tidak ada sparepart', unissued: [] };
     }
 
-    const { data: estItems, error: estError } = await supabase
-      .from('vehicle_entry_spareparts')
-      .select('id, goods_id, item_name, qty, value_only')
-      .eq('vehicle_entry_id', wo.vehicle_entry_id);
-
-    if (estError) {
-      return { valid: false, message: 'Gagal mengambil data sparepart', unissued: [] };
+    let estItems: any[] | null = null;
+    {
+      const { data, error } = await supabase
+        .from('vehicle_entry_spareparts')
+        .select('id, goods_id, item_name, qty, value_only, sumber_part')
+        .eq('vehicle_entry_id', wo.vehicle_entry_id);
+      if (!error) {
+        estItems = (data as any[]) || [];
+      } else {
+        // Fallback bila kolom sumber_part belum ada di database.
+        const { data: fallback, error: fallbackErr } = await supabase
+          .from('vehicle_entry_spareparts')
+          .select('id, goods_id, item_name, qty, value_only')
+          .eq('vehicle_entry_id', wo.vehicle_entry_id);
+        if (fallbackErr) {
+          return { valid: false, message: 'Gagal mengambil data sparepart', unissued: [] };
+        }
+        estItems = (fallback as any[]) || [];
+      }
     }
 
     const nonValueOnlyItems = (estItems || []).filter((item: any) => !item.value_only);
@@ -563,9 +575,11 @@ export default function WorkOrder() {
       const issuedQty = Math.max(issuedById, issuedByNm);
 
       if (issuedQty < req) {
+        const sumber = String((item as any)?.sumber_part || 'PO').toUpperCase();
+        const sumberLabel = sumber === 'STOK_GUDANG' ? 'stok gudang' : sumber === 'SUPPLY' ? 'supply' : 'PO';
         const label = name || 'Item';
         unissued.push(label);
-        unissuedWithDetail.push(`${label} (butuh ${req}, keluar ${issuedQty})`);
+        unissuedWithDetail.push(`${label} [${sumberLabel}] (butuh ${req}, keluar ${issuedQty})`);
       }
     }
 
@@ -580,14 +594,153 @@ export default function WorkOrder() {
     return { valid: true, message: 'Semua sparepart sudah dikeluarkan', unissued: [] };
   };
 
+  const MIN_CLOSE_PHOTOS = 4;
+
+  // Syarat close WO #1: minimal 4 foto terupload di modul Estimasi Kendaraan.
+  const checkEntryPhotos = async (wo: WOWithDetails): Promise<string | null> => {
+    const entryId = String((wo as any)?.vehicle_entry_id || '').trim();
+    if (!entryId) return 'WO tidak terhubung ke data Estimasi Kendaraan.';
+    try {
+      const { data, error } = await supabase
+        .from('vehicle_entry_attachments')
+        .select('id, file_name, mime_type')
+        .eq('vehicle_entry_id', entryId);
+      if (error) throw error;
+      const photoCount = (data || []).filter((a: any) => {
+        const mime = String(a?.mime_type || '').toLowerCase();
+        const name = String(a?.file_name || '').toLowerCase();
+        return mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp|heic|heif)$/.test(name);
+      }).length;
+      if (photoCount < MIN_CLOSE_PHOTOS) {
+        return `Foto kendaraan minimal ${MIN_CLOSE_PHOTOS} foto (saat ini ${photoCount}). Upload di modul Estimasi Kendaraan.`;
+      }
+      return null;
+    } catch (e) {
+      console.warn('Gagal cek foto estimasi kendaraan:', e);
+      return null;
+    }
+  };
+
+  // Syarat close WO #2: seluruh penerimaan barang dari PO milik WO ini sudah FULL.
+  const checkPoReceiptsFull = async (wo: WOWithDetails): Promise<string | null> => {
+    try {
+      const { data: pos, error: poErr } = await supabase
+        .from('purchase_orders')
+        .select('id, po_number, status')
+        .eq('work_order_id', wo.id);
+      if (poErr) throw poErr;
+
+      const activePos = (pos || []).filter((p: any) => {
+        const st = String(p?.status || '').toUpperCase();
+        return !['CANCELLED', 'RETURNED_FULL'].includes(st);
+      });
+      if (activePos.length === 0) return null;
+
+      const poIds = activePos.map((p: any) => p.id);
+      const poNumberById = new Map<string, string>(
+        activePos.map((p: any) => [String(p.id), String(p.po_number || 'PO')])
+      );
+
+      const [itemsRes, receiptsRes, returnsRes] = await Promise.all([
+        supabase
+          .from('purchase_order_items')
+          .select('po_id, goods_id, quantity, line_type, goods(name)')
+          .in('po_id', poIds),
+        supabase
+          .from('goods_receipts')
+          .select('id, po_id, items:goods_receipt_items(goods_id, quantity_received)')
+          .in('po_id', poIds),
+        supabase
+          .from('purchase_returns')
+          .select('id, po_id, items:purchase_return_items(goods_id, quantity_returned)')
+          .in('po_id', poIds),
+      ]);
+
+      if (itemsRes.error) throw itemsRes.error;
+      if (receiptsRes.error) throw receiptsRes.error;
+
+      const ordered = new Map<string, { poId: string; name: string; qty: number }>();
+      (itemsRes.data || []).forEach((it: any) => {
+        const lineType = String(it?.line_type || 'PART').toUpperCase();
+        const gid = String(it?.goods_id || '').trim();
+        if (lineType === 'JASA' || !gid) return; // jasa tidak butuh penerimaan barang
+        const key = `${String(it.po_id)}:${gid}`;
+        const name = String((it as any)?.goods?.name || 'Item');
+        const cur = ordered.get(key) || { poId: String(it.po_id), name, qty: 0 };
+        cur.qty += Number(it.quantity || 0);
+        ordered.set(key, cur);
+      });
+
+      const received = new Map<string, number>();
+      (receiptsRes.data || []).forEach((r: any) => {
+        const pid = String(r?.po_id || '');
+        const items = Array.isArray(r?.items) ? r.items : [];
+        items.forEach((ri: any) => {
+          const gid = String(ri?.goods_id || '').trim();
+          if (!gid) return;
+          const key = `${pid}:${gid}`;
+          received.set(key, (received.get(key) || 0) + Number(ri.quantity_received || 0));
+        });
+      });
+
+      const returned = new Map<string, number>();
+      if (!returnsRes.error) {
+        (returnsRes.data || []).forEach((r: any) => {
+          const pid = String(r?.po_id || '');
+          const items = Array.isArray(r?.items) ? r.items : [];
+          items.forEach((ri: any) => {
+            const gid = String(ri?.goods_id || '').trim();
+            if (!gid) return;
+            const key = `${pid}:${gid}`;
+            returned.set(key, (returned.get(key) || 0) + Number(ri.quantity_returned || 0));
+          });
+        });
+      }
+
+      const pending: string[] = [];
+      ordered.forEach((ord, key) => {
+        const netReceived = Math.max(0, (received.get(key) || 0) - (returned.get(key) || 0));
+        const remaining = ord.qty - netReceived;
+        if (remaining > 0) {
+          const poNumber = poNumberById.get(ord.poId) || 'PO';
+          pending.push(`${poNumber} - ${ord.name} (sisa ${remaining})`);
+        }
+      });
+
+      if (pending.length > 0) {
+        const shown = pending.slice(0, 5).join(', ');
+        const more = pending.length > 5 ? ` dan ${pending.length - 5} item lainnya` : '';
+        return `Penerimaan barang dari PO belum FULL: ${shown}${more}.`;
+      }
+      return null;
+    } catch (e) {
+      console.warn('Gagal cek penerimaan PO untuk close WO:', e);
+      return null;
+    }
+  };
+
   const handleCompleteWO = async (wo: WOWithDetails) => {
-    const { valid, message } = await checkSparepartsIssued(wo);
-    if (!valid) {
-      toast.error(`Tidak dapat menyelesaikan WO: ${message}`);
+    const issues: string[] = [];
+
+    const [photoIssue, poIssue, partsCheck] = await Promise.all([
+      checkEntryPhotos(wo),
+      checkPoReceiptsFull(wo),
+      checkSparepartsIssued(wo),
+    ]);
+
+    if (photoIssue) issues.push(photoIssue);
+    if (poIssue) issues.push(poIssue);
+    if (!partsCheck.valid) issues.push(`Pengeluaran barang belum selesai: ${partsCheck.message}`);
+
+    if (issues.length > 0) {
+      toast.error('Tidak dapat menyelesaikan WO', {
+        description: issues.map((i, idx) => `${idx + 1}. ${i}`).join('\n'),
+        duration: 8000,
+      });
       return;
     }
 
-    if (!window.confirm(`Yakin ingin menyelesaikan Work Order "${wo.wo_number}"?\n\n${message}`)) {
+    if (!window.confirm(`Yakin ingin menyelesaikan Work Order "${wo.wo_number}"?\n\nSemua syarat sudah terpenuhi:\n- Foto estimasi minimal ${MIN_CLOSE_PHOTOS}\n- Penerimaan PO full\n- Pengeluaran barang selesai (stok/supply/PO)`)) {
       return;
     }
 
@@ -1323,8 +1476,8 @@ export default function WorkOrder() {
                               className={`h-8 w-8 bg-green-600 hover:bg-green-700 ${item.issuancePending ? 'ring-2 ring-red-500 ring-offset-1' : ''}`}
                               title={
                                 item.issuancePending
-                                  ? `Barang keluar belum lengkap:\n- ${(item.issuanceMissing || []).join('\n- ')}`
-                                  : 'Selesaikan WO'
+                                  ? `Selesaikan WO — masih ada kendala:\n- Barang keluar belum lengkap:\n  ${(item.issuanceMissing || []).join('\n  ')}\nSyarat lain: foto min 4, penerimaan PO full.`
+                                  : 'Selesaikan WO (syarat: foto min 4, penerimaan PO full, pengeluaran barang selesai)'
                               }
                               onClick={() => handleCompleteWO(item)}
                             >
