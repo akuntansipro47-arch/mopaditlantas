@@ -46,6 +46,7 @@ type SummaryRow = {
   maxPrice: number;
   vehicleGroups: string[];
   itemSejenis: string;
+  totalValue: number; // Total pembelian (qty x harga) per item
 };
 
 function normalizeText(input: unknown) {
@@ -516,6 +517,7 @@ export default function PurchaseOrderDetailReport() {
 
         const qty = Number(item?.quantity || 0);
         const price = Number(item?.unit_price || 0);
+        const lineTotal = Number(item?.total_price || 0) || qty * price;
         const po = item?.purchase_orders;
         const dateKey = `${po?.po_date ?? ''}|${po?.created_at ?? ''}`;
         const key = String(item?.goods_id || name.toLowerCase());
@@ -544,11 +546,13 @@ export default function PurchaseOrderDetailReport() {
             maxPrice: price,
             vehicleGroups: [group],
             itemSejenis,
+            totalValue: lineTotal,
           });
           return;
         }
 
         existing.totalQty += qty;
+        existing.totalValue += lineTotal;
         existing.maxPrice = Math.max(existing.maxPrice, price);
         if (!existing.vehicleGroups.includes(group)) existing.vehicleGroups.push(group);
 
@@ -721,8 +725,8 @@ export default function PurchaseOrderDetailReport() {
       'Qty': item.qty,
       'Diterima': item.diterima,
       'Status Bayar': item.status_bayar,
-      'Harga Satuan': item.harga_satuan,
-      'Total': item.total,
+      'Harga Beli / Item': item.harga_satuan,
+      'Total Beli': item.total,
     }));
 
     // Mode Kelompokkan: urutkan Level 1 (R2/R4) -> Level 2 (group item sejenis) -> Level 3 (qty desc)
@@ -790,6 +794,10 @@ export default function PurchaseOrderDetailReport() {
     return filteredSummary.reduce((acc, row) => acc + row.totalQty, 0);
   }, [filteredSummary]);
 
+  const totalSummaryValue = useMemo(() => {
+    return filteredSummary.reduce((acc, row) => acc + row.totalValue, 0);
+  }, [filteredSummary]);
+
   // ===== Data turunan: mode Kelompokkan pada tab Rincian (Detail) =====
   const groupedDetail = useMemo(() => buildGroupedRows(data), [data]);
   const groupedDetailRowCount = useMemo(() => groupedDetail.reduce((s, v) => s + v.rowCount, 0), [groupedDetail]);
@@ -836,6 +844,8 @@ export default function PurchaseOrderDetailReport() {
       'Item Sejenis': row.itemSejenis,
       'Total Qty': row.totalQty,
       'Satuan': row.unit || '-',
+      'Harga Beli (Satuan)': row.lastPrice,
+      'Total Pembelian': row.totalValue,
       'Harga Pembelian Terakhir': row.lastPrice,
       'Harga Pembelian Tertinggi': row.maxPrice,
       'Terakhir Dibeli': row.lastDate ? format(parseISO(row.lastDate), 'dd-MM-yyyy') : '-',
@@ -850,6 +860,8 @@ export default function PurchaseOrderDetailReport() {
       { wch: 20 },
       { wch: 10 },
       { wch: 10 },
+      { wch: 20 },
+      { wch: 20 },
       { wch: 24 },
       { wch: 24 },
       { wch: 16 },
@@ -969,8 +981,8 @@ export default function PurchaseOrderDetailReport() {
                     <TableHead className="w-[80px] text-right">Qty</TableHead>
                     <TableHead className="w-[80px] text-right">Diterima</TableHead>
                     <TableHead className="w-[120px]">Status Bayar</TableHead>
-                    <TableHead className="w-[150px] text-right">Harga Satuan</TableHead>
-                    <TableHead className="w-[150px] text-right">Total</TableHead>
+                    <TableHead className="w-[150px] text-right">Harga Beli / Item</TableHead>
+                    <TableHead className="w-[150px] text-right">Total Beli (Qty × Harga)</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1147,6 +1159,8 @@ export default function PurchaseOrderDetailReport() {
                         <TableHead className="w-[110px]">Group</TableHead>
                         <TableHead className="min-w-[130px]">Item Sejenis</TableHead>
                         <TableHead className="w-[120px] text-right">Total Qty</TableHead>
+                        <TableHead className="w-[180px] text-right">Harga Beli (Satuan)</TableHead>
+                        <TableHead className="w-[180px] text-right">Total Pembelian</TableHead>
                         <TableHead className="w-[200px] text-right">Harga Pembelian Terakhir</TableHead>
                         <TableHead className="w-[200px] text-right">Harga Pembelian Tertinggi</TableHead>
                         <TableHead className="w-[150px]">Terakhir Dibeli</TableHead>
@@ -1177,6 +1191,12 @@ export default function PurchaseOrderDetailReport() {
                               <span className="text-xs text-muted-foreground ml-1">{row.unit}</span>
                             ) : null}
                           </TableCell>
+                          <TableCell className="text-right font-medium">
+                            {new Intl.NumberFormat('id-ID').format(row.lastPrice)}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold text-slate-800">
+                            {new Intl.NumberFormat('id-ID').format(row.totalValue)}
+                          </TableCell>
                           <TableCell className="text-right">
                             {new Intl.NumberFormat('id-ID').format(row.lastPrice)}
                           </TableCell>
@@ -1194,10 +1214,14 @@ export default function PurchaseOrderDetailReport() {
                   </Table>
                 </div>
                 <div className="flex justify-end mt-4">
-                  <div className="text-right font-bold">
+                  <div className="text-right font-bold space-y-1">
                     <div className="text-sm text-muted-foreground">Total Qty Pembelian</div>
                     <div className="text-xl">
                       {new Intl.NumberFormat('id-ID').format(totalSummaryQty)}
+                    </div>
+                    <div className="text-sm text-muted-foreground">Total Pembelian (Nilai)</div>
+                    <div className="text-xl text-emerald-700">
+                      Rp {new Intl.NumberFormat('id-ID').format(totalSummaryValue)}
                     </div>
                   </div>
                 </div>
