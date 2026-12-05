@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
+import { OperationalReminder } from '@/components/OperationalReminder';
 
 export function DashboardLayout() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -63,6 +64,7 @@ export function DashboardLayout() {
           </div>
         </main>
       </div>
+      <OperationalReminder />
     </div>
   );
 }
