@@ -250,125 +250,106 @@ export default function SuratJalanSementaraPrint({ id }: SuratJalanSementaraPrin
           </div>
         </div>
 
-        {/* Info Grid */}
-        <div className="border border-gray-400 p-1.5 rounded-sm mb-2">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <span className="text-[9px] text-gray-500 block uppercase">Ref Work Order</span>
-              <span className="font-bold">{wo.wo_number}</span>
-            </div>
-            <div>
-              <span className="text-[9px] text-gray-500 block uppercase">No. Nota Dinas</span>
-              <span className="font-bold">{wo.vehicle_entries?.nota_dinas_number || '-'}</span>
-            </div>
-            <div>
-              <span className="text-[9px] text-gray-500 block uppercase">Kendaraan / Nopol</span>
-              <span className="font-bold text-sm bg-gray-100 px-1 border rounded">
-                {wo.vehicle_entries?.vehicles?.license_plate}
-              </span>
-            </div>
-            <div>
-              <span className="text-[9px] text-gray-500 block uppercase">Merk / Tipe</span>
-              <span className="font-bold">{wo.vehicle_entries?.vehicles?.brand_type}</span>
-            </div>
-          </div>
+        {/* Info Grid (ringkas 1 baris) */}
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-0.5 rounded-sm border border-gray-400 px-1.5 py-1">
+          <span className="text-[9px] text-gray-500 uppercase">
+            Ref WO: <span className="font-bold text-black">{wo.wo_number}</span>
+          </span>
+          <span className="text-[9px] text-gray-500 uppercase">
+            Nota Dinas: <span className="font-bold text-black">{wo.vehicle_entries?.nota_dinas_number || '-'}</span>
+          </span>
+          <span className="text-[9px] text-gray-500 uppercase">
+            Nopol: <span className="font-bold text-black">{wo.vehicle_entries?.vehicles?.license_plate || '-'}</span>
+          </span>
+          <span className="text-[9px] text-gray-500 uppercase">
+            Merk/Tipe: <span className="font-bold text-black">{wo.vehicle_entries?.vehicles?.brand_type || '-'}</span>
+          </span>
         </div>
 
-        {/* Status & Kekurangan */}
-        <div className="mb-2 border border-black">
-          <div className="grid grid-cols-12 border-b border-black bg-gray-100">
-            <div className="col-span-1 p-1 font-bold border-r border-black text-center text-[9px]">NO</div>
-            <div className="col-span-11 p-1 font-bold text-center text-[9px]">INFORMASI KENDARAAN</div>
-          </div>
-
-          <div className="grid grid-cols-12 border-b border-gray-300">
-            <div className="col-span-1 p-1 border-r border-black text-center">1</div>
-            <div className="col-span-11 p-1">
-              <span className="font-bold block">UNIT KENDARAAN: {wo.vehicle_entries?.vehicles?.license_plate}</span>
-              <span className="text-[9px] text-gray-600 block">Merk: {wo.vehicle_entries?.vehicles?.brand_type}</span>
+        {/* Status & Kekurangan + Rincian part (berdampingan agar hemat kertas) */}
+        <div className="mb-2 grid grid-cols-12 items-start gap-2">
+          <div className={`${parts.length > 0 ? 'col-span-7' : 'col-span-12'} border border-black`}>
+            <div className="grid grid-cols-12 border-b border-black bg-gray-100">
+              <div className="col-span-1 p-1 font-bold border-r border-black text-center text-[9px]">NO</div>
+              <div className="col-span-11 p-1 font-bold text-center text-[9px]">INFORMASI KENDARAAN</div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-12 border-b border-gray-300">
-            <div className="col-span-1 p-1 border-r border-black text-center">2</div>
-            <div className="col-span-11 p-1">
-              <span className="font-bold block">
-                STATUS: {allDone ? 'PEKERJAAN SELESAI' : 'PEKERJAAN BELUM SELESAI (SEMENTARA)'}
+            <div className="grid grid-cols-12 border-b border-gray-300">
+              <div className="col-span-1 p-1 border-r border-black text-center">1</div>
+              <div className="col-span-11 p-1">
+                <span className="font-bold block">UNIT KENDARAAN: {wo.vehicle_entries?.vehicles?.license_plate}</span>
+                <span className="text-[9px] text-gray-600 block">Merk: {wo.vehicle_entries?.vehicles?.brand_type}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 border-b border-gray-300">
+              <div className="col-span-1 p-1 border-r border-black text-center">2</div>
+              <div className="col-span-11 p-1">
+                <span className="font-bold block">
+                  STATUS: {allDone ? 'PEKERJAAN SELESAI' : 'PEKERJAAN BELUM SELESAI (SEMENTARA)'}
+                </span>
+                <span className="text-[9px] text-gray-600 block">
+                  {allDone
+                    ? 'Seluruh pekerjaan dan kelengkapan sudah terpenuhi.'
+                    : 'Kendaraan dikeluarkan sementara. Kekurangan wajib diselesaikan dan diterbitkan surat jalan final.'}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-1.5">
+              <span className="font-bold block text-[9px] uppercase mb-1">
+                Kekurangan yang belum dilakukan:
               </span>
-              <span className="text-[9px] text-gray-600 block">
-                {allDone
-                  ? 'Seluruh pekerjaan dan kelengkapan sudah terpenuhi.'
-                  : 'Kendaraan dikeluarkan sementara. Kekurangan wajib diselesaikan dan diterbitkan surat jalan final.'}
-              </span>
+              {issues.length === 0 ? (
+                <div className="text-[9px] text-gray-700">- Tidak ada kekurangan. Semua syarat sudah terpenuhi.</div>
+              ) : (
+                <ol className="list-decimal pl-4 text-[9px] space-y-0.5">
+                  {issues.map((it, idx) => (
+                    <li key={idx}>{it}</li>
+                  ))}
+                </ol>
+              )}
             </div>
           </div>
 
-          <div className="p-1.5">
-            <span className="font-bold block text-[9px] uppercase mb-1">
-              Kekurangan yang belum dilakukan:
-            </span>
-            {issues.length === 0 ? (
-              <div className="text-[9px] text-gray-700">- Tidak ada kekurangan. Semua syarat sudah terpenuhi.</div>
-            ) : (
-              <ol className="list-decimal pl-4 text-[9px] space-y-0.5">
-                {issues.map((it, idx) => (
-                  <li key={idx}>{it}</li>
-                ))}
-                {!partsOk && (
-                  <li>
-                    Rincian part belum keluar:
-                    <ul className="list-disc pl-4">
-                      {missingParts.slice(0, 10).map((p, i) => (
-                        <li key={i}>
-                          {p.name} [{p.sumber}] butuh {p.required}, keluar {p.issued}, kurang {p.missing}
-                        </li>
-                      ))}
-                      {missingParts.length > 10 && <li>+{missingParts.length - 10} item lainnya</li>}
-                    </ul>
-                  </li>
-                )}
-              </ol>
-            )}
-          </div>
-        </div>
-
-        {/* Rincian part */}
-        {parts.length > 0 && (
-          <div className="mb-2 border border-black">
-            <div className="border-b border-black bg-gray-100 p-1 font-bold text-center text-[9px]">
-              RINCIAN PART / BAHAN
-            </div>
-            <table className="w-full border-collapse text-[9px]">
-              <thead>
-                <tr className="border-b border-black">
-                  <th className="border-r border-black p-0.5 text-left w-7">NO</th>
-                  <th className="border-r border-black p-0.5 text-left">NAMA ITEM</th>
-                  <th className="border-r border-black p-0.5 text-center w-16">SUMBER</th>
-                  <th className="border-r border-black p-0.5 text-center w-10">BUTUH</th>
-                  <th className="border-r border-black p-0.5 text-center w-10">KELUAR</th>
-                  <th className="p-0.5 text-center w-10">KURANG</th>
-                </tr>
-              </thead>
-              <tbody>
-                {parts.map((p, idx) => (
-                  <tr key={idx} className="border-b border-gray-300">
-                    <td className="border-r border-black p-0.5 text-center">{idx + 1}</td>
-                    <td className="border-r border-black p-0.5">{p.name}</td>
-                    <td className="border-r border-black p-0.5 text-center">{p.sumber}</td>
-                    <td className="border-r border-black p-0.5 text-center">{p.required}</td>
-                    <td className="border-r border-black p-0.5 text-center">{p.issued}</td>
-                    <td className={`p-0.5 text-center ${p.missing > 0 ? 'font-bold text-red-700' : ''}`}>
-                      {p.missing}
-                    </td>
+          {/* Rincian part */}
+          {parts.length > 0 && (
+            <div className="col-span-5 border border-black">
+              <div className="border-b border-black bg-gray-100 p-1 font-bold text-center text-[9px]">
+                RINCIAN PART / BAHAN
+              </div>
+              <table className="w-full table-fixed border-collapse text-[8px]">
+                <thead>
+                  <tr className="border-b border-black">
+                    <th className="border-r border-black p-[1px] text-left w-5">NO</th>
+                    <th className="border-r border-black p-[1px] text-left">NAMA ITEM</th>
+                    <th className="border-r border-black p-[1px] text-center w-11">SUMBER</th>
+                    <th className="border-r border-black p-[1px] text-center w-7">BUTUH</th>
+                    <th className="border-r border-black p-[1px] text-center w-7">KELUAR</th>
+                    <th className="p-[1px] text-center w-7">KURANG</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody>
+                  {parts.map((p, idx) => (
+                    <tr key={idx} className="border-b border-gray-300">
+                      <td className="border-r border-black p-[1px] text-center">{idx + 1}</td>
+                      <td className="border-r border-black p-[1px] break-words">{p.name}</td>
+                      <td className="border-r border-black p-[1px] text-center">{p.sumber}</td>
+                      <td className="border-r border-black p-[1px] text-center">{p.required}</td>
+                      <td className="border-r border-black p-[1px] text-center">{p.issued}</td>
+                      <td className={`p-[1px] text-center ${p.missing > 0 ? 'font-bold text-red-700' : ''}`}>
+                        {p.missing}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
 
         {/* Pernyataan */}
-        <div className="mb-4 px-1">
+        <div className="mb-2 px-1">
           <p className="text-[9px] text-justify leading-tight text-gray-600">
             <span className="font-bold text-black">Pernyataan:</span> Surat jalan ini bersifat SEMENTARA. Kendaraan
             dikeluarkan sebelum seluruh pekerjaan/kelengkapan selesai. Pihak bengkel wajib menyelesaikan kekurangan yang
@@ -378,28 +359,28 @@ export default function SuratJalanSementaraPrint({ id }: SuratJalanSementaraPrin
         </div>
 
         {/* Signatures */}
-        <div className="grid grid-cols-3 gap-2 mt-4 text-center page-break-inside-avoid">
+        <div className="grid grid-cols-3 gap-2 mt-3 text-center page-break-inside-avoid">
           <div>
-            <p className="mb-8 font-medium text-[9px] uppercase text-gray-500">Diserahkan (Bengkel)</p>
+            <p className="mb-6 font-medium text-[9px] uppercase text-gray-500">Diserahkan (Bengkel)</p>
             <div className="border-t border-black w-3/4 mx-auto pt-0.5">
               <p className="font-bold text-[10px]">{wo.mechanics?.name || 'Kepala Bengkel'}</p>
             </div>
           </div>
           <div>
-            <p className="mb-8 font-medium text-[9px] uppercase text-gray-500">Diperiksa (Security)</p>
+            <p className="mb-6 font-medium text-[9px] uppercase text-gray-500">Diperiksa (Security)</p>
             <div className="border-t border-black w-3/4 mx-auto pt-0.5">
               <p className="font-bold text-[10px]">Security / Gate</p>
             </div>
           </div>
           <div>
-            <p className="mb-8 font-medium text-[9px] uppercase text-gray-500">Diterima (Driver/Owner)</p>
+            <p className="mb-6 font-medium text-[9px] uppercase text-gray-500">Diterima (Driver/Owner)</p>
             <div className="border-t border-black w-3/4 mx-auto pt-0.5">
               <p className="font-bold text-[10px]">.........................</p>
             </div>
           </div>
         </div>
 
-        <div className="mt-8 text-center text-[9px] text-gray-400 border-t pt-2">
+        <div className="mt-4 text-center text-[9px] text-gray-400 border-t pt-2">
           Dokumen ini dicetak otomatis oleh sistem OtoSmart pada {new Date().toLocaleString('id-ID')}
         </div>
 
