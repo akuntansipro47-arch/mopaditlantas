@@ -187,16 +187,18 @@ export default function SuratJalanSementaraPrint({ id }: SuratJalanSementaraPrin
 
   return (
     <div className="printable-area p-2 max-w-[210mm] mx-auto bg-white min-h-screen text-[10px] font-sans leading-tight relative">
-      {/* Watermark sementara */}
+      <div className="relative">
+      {/* Watermark sementara — tepat di tengah area form */}
       <div
         style={{
-          position: 'fixed',
+          position: 'absolute',
           inset: 0,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           pointerEvents: 'none',
           zIndex: 0,
+          overflow: 'hidden',
         }}
       >
         <div
@@ -391,6 +393,7 @@ export default function SuratJalanSementaraPrint({ id }: SuratJalanSementaraPrin
             .no-print { display: none !important; }
           }
         `}</style>
+      </div>
       </div>
     </div>
   );
