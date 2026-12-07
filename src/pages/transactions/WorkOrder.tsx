@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Search, Eye, Pencil, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText, AlertTriangle, FileDown, Loader2 } from 'lucide-react';
+import { Plus, Search, Eye, Pencil, Trash2, Play, CheckCircle, RefreshCw, Printer, FileText, AlertTriangle, FileDown, Loader2, Truck } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
@@ -220,6 +220,7 @@ export default function WorkOrder() {
   const [detailIssues, setDetailIssues] = useState<any[]>([]);
   const [detailBillings, setDetailBillings] = useState<any[]>([]);
   const [detailInvoice, setDetailInvoice] = useState<any | null>(null);
+  const [detailRemaining, setDetailRemaining] = useState<string[]>([]);
   const [spkPrintCount, setSpkPrintCount] = useState<number>(1);
   const printComponentRef = useRef<HTMLDivElement>(null);
   const printingIdRef = useRef<string | null>(null);
@@ -1059,8 +1060,26 @@ export default function WorkOrder() {
     setDetailIssues([]);
     setDetailBillings([]);
     setDetailInvoice(null);
+    setDetailRemaining([]);
 
     const entryId = wo.vehicle_entry_id;
+
+    // Sisa pekerjaan/kelengkapan sebelum WO bisa di-close (dijalankan paralel).
+    const remainingPromise: Promise<string[]> =
+      normalizeWorkOrderStatus(wo.status) !== 'COMPLETED'
+        ? Promise.all([checkEntryPhotos(wo), checkPoReceiptsFull(wo), checkSparepartsIssued(wo)])
+            .then(([photoMsg, poMsg, issueRes]) => {
+              const remaining: string[] = [];
+              if (photoMsg) remaining.push(photoMsg);
+              if (poMsg) remaining.push(poMsg);
+              if (!issueRes.valid && issueRes.unissued.length > 0) remaining.push(issueRes.message);
+              return remaining;
+            })
+            .catch((e) => {
+              console.warn('Gagal memuat sisa pekerjaan WO:', e);
+              return [];
+            })
+        : Promise.resolve([]);
 
     try {
       const [jobsRes, partsRes, billingsRes, invoiceRes, issuesRes] = await Promise.all([
@@ -1116,6 +1135,7 @@ export default function WorkOrder() {
       setDetailBillings(billingsRes.data || []);
       setDetailInvoice(invoiceRes.data || null);
       setDetailIssues(issues);
+      setDetailRemaining(await remainingPromise);
     } catch (e: any) {
       toast.error('Gagal memuat detail WO: ' + String(e?.message || e));
     } finally {
@@ -1484,6 +1504,17 @@ export default function WorkOrder() {
                               <CheckCircle className="h-4 w-4" />
                             </Button>
                           )}
+                          {item.status === 'IN_PROGRESS' && (
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              className="h-8 w-8 bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200"
+                              title="Cetak Surat Jalan Sementara (kendaraan keluar sebelum WO selesai)"
+                              onClick={() => window.open(`/print/surat-jalan-sementara/${item.id}`, '_blank')}
+                            >
+                              <Truck className="h-4 w-4" />
+                            </Button>
+                          )}
                           {item.status === 'COMPLETED' && (
                             <Button size="icon" variant="outline" className="h-8 w-8 bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200" title="Cetak Surat Jalan" onClick={() => window.open(`/print/surat-jalan/${item.id}`, '_blank')}>
                               <Printer className="h-4 w-4" />
@@ -1613,6 +1644,34 @@ export default function WorkOrder() {
                     </div>
                   ))}
                 </div>
+
+                {normalizeWorkOrderStatus(detailWo.status) !== 'COMPLETED' && (
+                  <section className="rounded-md border border-amber-200 bg-amber-50/70 p-2">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-amber-900">
+                        <AlertTriangle className="h-3.5 w-3.5" /> Sisa Pekerjaan / Kelengkapan
+                      </h4>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 gap-1 border-amber-300 bg-white px-2 text-[10px] text-amber-800 hover:bg-amber-100"
+                        onClick={() => window.open(`/print/surat-jalan-sementara/${detailWo.id}`, '_blank')}
+                      >
+                        <Truck className="h-3.5 w-3.5" /> Surat Jalan Sementara
+                      </Button>
+                    </div>
+                    {detailRemaining.length === 0 ? (
+                      <p className="text-[11px] text-emerald-700">Semua syarat close WO sudah terpenuhi.</p>
+                    ) : (
+                      <ol className="list-decimal space-y-0.5 pl-4 text-[11px] text-amber-900">
+                        {detailRemaining.map((msg, idx) => (
+                          <li key={idx}>{msg}</li>
+                        ))}
+                      </ol>
+                    )}
+                  </section>
+                )}
 
                 <section>
                   <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Daftar Pekerjaan</h4>

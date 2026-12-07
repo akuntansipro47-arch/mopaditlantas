@@ -43,6 +43,7 @@ import AgencyProfile from "@/pages/admin/AgencyProfile";
 import AdminBackup from "@/pages/admin/AdminBackup";
 import DebugSync from "@/pages/DebugSync";
 import PrintSuratJalan from "@/pages/print/PrintSuratJalan";
+import PrintSuratJalanSementara from "@/pages/print/PrintSuratJalanSementara";
 import PrintSPK from "@/pages/print/PrintSPK";
 import PrintVehicleEntry from "@/pages/print/PrintVehicleEntry";
 import PrintGoodsIssue from "@/pages/print/PrintGoodsIssue";
@@ -145,6 +146,10 @@ export default function App() {
             <Route
               path="/print/surat-jalan/:id"
               element={guardByPermission(<PrintSuratJalan />, ['trans_wo', 'report_vehicle_exit'])}
+            />
+            <Route
+              path="/print/surat-jalan-sementara/:id"
+              element={guardByPermission(<PrintSuratJalanSementara />, ['trans_wo', 'report_vehicle_exit'])}
             />
             <Route path="/print/spk/:id" element={guardByPermission(<PrintSPK />, ['trans_wo', 'trans_wo_reprint', 'report_wo'])} />
             <Route

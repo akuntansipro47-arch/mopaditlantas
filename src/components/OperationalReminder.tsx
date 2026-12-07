@@ -31,6 +31,10 @@ type UnissuedWo = {
   plate: string;
   missingCount: number;
   missingSample: string[];
+  photoCount: number;
+  pendingPoCount: number;
+  pendingPoNumbers: string[];
+  issues: string[];
 };
 
 type ReminderData = {
@@ -146,6 +150,45 @@ async function fetchReminders(): Promise<ReminderData> {
     const woIds = woRows.map((w) => String(w.id)).filter(Boolean);
     const entryIds = Array.from(new Set(woRows.map((w) => String(w.vehicle_entry_id || '')).filter(Boolean)));
 
+    // Foto kendaraan per entry (syarat close: minimal MIN_PHOTOS)
+    const photoCountByEntry = new Map<string, number>();
+    for (const ids of chunkArray(entryIds, 100)) {
+      const { data: attachments, error } = await supabase
+        .from('vehicle_entry_attachments')
+        .select('vehicle_entry_id, file_name, mime_type')
+        .in('vehicle_entry_id', ids)
+        .limit(5000);
+      if (error) throw error;
+      (attachments || []).forEach((a: any) => {
+        const mime = String(a?.mime_type || '').toLowerCase();
+        const name = String(a?.file_name || '').toLowerCase();
+        const isImage = mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp|heic|heif)$/.test(name);
+        if (!isImage) return;
+        const entryId = String(a?.vehicle_entry_id || '');
+        if (!entryId) return;
+        photoCountByEntry.set(entryId, (photoCountByEntry.get(entryId) || 0) + 1);
+      });
+    }
+
+    // PO milik WO yang belum close (belum diterima / diterima sebagian)
+    const pendingPoByWo = new Map<string, string[]>();
+    for (const ids of chunkArray(woIds, 80)) {
+      const { data: rows, error } = await supabase
+        .from('purchase_orders')
+        .select('id, po_number, work_order_id, status')
+        .in('work_order_id', ids)
+        .in('status', ['ISSUED', 'RECEIVED_PART'])
+        .limit(5000);
+      if (error) throw error;
+      (rows || []).forEach((p: any) => {
+        const woId = String(p?.work_order_id || '');
+        if (!woId) return;
+        const arr = pendingPoByWo.get(woId) || [];
+        arr.push(String(p?.po_number || 'PO'));
+        pendingPoByWo.set(woId, arr);
+      });
+    }
+
     // Kebutuhan sparepart dari estimasi
     const parts: any[] = [];
     for (const ids of chunkArray(entryIds, 80)) {
@@ -237,15 +280,25 @@ async function fetchReminders(): Promise<ReminderData> {
 
         const vehicle = Array.isArray(wo?.vehicle_entries) ? wo.vehicle_entries[0] : wo?.vehicle_entries;
         const veh = Array.isArray(vehicle?.vehicles) ? vehicle.vehicles[0] : vehicle?.vehicles;
+        const photoCount = photoCountByEntry.get(entryId) || 0;
+        const pendingPoNumbers = pendingPoByWo.get(String(wo.id)) || [];
+        const issues: string[] = [];
+        if (photoCount < MIN_PHOTOS) issues.push(`Foto ${photoCount}/${MIN_PHOTOS}`);
+        if (pendingPoNumbers.length > 0) issues.push(`PO belum full: ${pendingPoNumbers.join(', ')}`);
+        if (missing.length > 0) issues.push(`${missing.length} item belum keluar`);
         return {
           id: String(wo.id),
           wo_number: String(wo.wo_number || '-'),
           plate: String(veh?.license_plate || '-'),
           missingCount: missing.length,
           missingSample: missing.slice(0, 3),
+          photoCount,
+          pendingPoCount: pendingPoNumbers.length,
+          pendingPoNumbers,
+          issues,
         };
       })
-      .filter((w) => w.missingCount > 0);
+      .filter((w) => w.issues.length > 0);
   } catch (e) {
     console.warn('Reminder: gagal cek barang keluar', e);
   }
@@ -376,7 +429,7 @@ export function OperationalReminder() {
             <CheckCircle2 className="h-6 w-6 text-emerald-500" />
             <p className="text-[13px] font-medium text-slate-700">Semua operasional sudah beres</p>
             <p className="text-[10px] text-slate-500">
-              Semua kendaraan sudah difoto, PO sudah close, dan barang keluar sudah selesai.
+              Semua kendaraan sudah difoto, PO sudah close, barang keluar selesai, dan tidak ada WO tertunda.
             </p>
           </div>
         ) : (
@@ -429,11 +482,11 @@ export function OperationalReminder() {
 
             <Section
               icon={<PackageX className="h-3.5 w-3.5" />}
-              title="Barang keluar belum selesai (stok/supply/PO)"
+              title="WO belum selesai — sisa pekerjaan"
               count={data.unissuedWos.length}
               color="rose"
-              actionLabel="Buka Barang Keluar"
-              onAction={() => go('/transactions/issue')}
+              actionLabel="Buka Work Order"
+              onAction={() => go('/transactions/wo')}
             >
               {data.unissuedWos.slice(0, 5).map((w) => (
                 <div key={w.id} className="rounded bg-white/80 px-1.5 py-0.5 text-[10px]">
@@ -442,9 +495,12 @@ export function OperationalReminder() {
                       <b>{w.wo_number}</b>
                       <span className="text-slate-500"> • {w.plate}</span>
                     </span>
-                    <span className="shrink-0 font-semibold text-rose-700">{w.missingCount} item</span>
+                    <span className="shrink-0 font-semibold text-rose-700">{w.issues.length} kendala</span>
                   </div>
-                  <div className="truncate text-[10px] text-slate-500">{w.missingSample.join(', ')}</div>
+                  <div className="truncate text-[10px] text-slate-600">{w.issues.join(' • ')}</div>
+                  {w.missingSample.length > 0 && (
+                    <div className="truncate text-[10px] text-slate-400">{w.missingSample.join(', ')}</div>
+                  )}
                 </div>
               ))}
               {data.unissuedWos.length > 5 && (
