@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
-import { Ban, Eye, FileSpreadsheet, Plus, RefreshCw, Search, Upload } from 'lucide-react';
+import { Ban, Eye, FileSpreadsheet, Plus, RefreshCw, Search, Upload, CalendarDays } from 'lucide-react';
 import {
   formatCurrency, formatDate, getStartOfMonthInputValue, parseLocalizedNumber, toDateInputValue,
 } from '@/lib/utils';
@@ -350,7 +350,20 @@ function RecordsSection(props: RecordsSectionProps) {
 
       toast.success(`${label} berhasil disimpan — No. ${savedNo}`);
       setFormOpen(false);
-      load();
+
+      // Pastikan tanggal transaksi yang baru disimpan masuk ke rentang filter,
+      // agar langsung terlihat di daftar.
+      if (filter.startDate || filter.endDate) {
+        const newStart = filter.startDate && filter.startDate <= input.date ? filter.startDate : input.date;
+        const newEnd = filter.endDate && filter.endDate >= input.date ? filter.endDate : input.date;
+        if (newStart !== filter.startDate || newEnd !== filter.endDate) {
+          setFilter({ startDate: newStart, endDate: newEnd });
+        } else {
+          load();
+        }
+      } else {
+        load();
+      }
     } catch (e: any) {
       toast.error('Gagal menyimpan: ' + (e?.message || 'Unknown error'));
     } finally {
@@ -457,7 +470,13 @@ function RecordsSection(props: RecordsSectionProps) {
                 type="date"
                 className="w-[160px]"
                 value={filter.startDate}
-                onChange={(e) => setFilter((f) => ({ ...f, startDate: e.target.value }))}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFilter((f) => ({
+                    startDate: v,
+                    endDate: f.endDate && v && f.endDate < v ? v : f.endDate,
+                  }));
+                }}
               />
             </div>
             <div className="space-y-1">
@@ -466,7 +485,13 @@ function RecordsSection(props: RecordsSectionProps) {
                 type="date"
                 className="w-[160px]"
                 value={filter.endDate}
-                onChange={(e) => setFilter((f) => ({ ...f, endDate: e.target.value }))}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFilter((f) => ({
+                    startDate: f.startDate && v && f.startDate > v ? v : f.startDate,
+                    endDate: v,
+                  }));
+                }}
               />
             </div>
             <div className="space-y-1 min-w-[220px] flex-1">
@@ -485,6 +510,14 @@ function RecordsSection(props: RecordsSectionProps) {
               <Button variant="outline" onClick={load}>
                 <RefreshCw className="h-4 w-4 mr-2" />
                 Muat Ulang
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setFilter({ startDate: '', endDate: '' })}
+                title="Tampilkan transaksi semua tanggal"
+              >
+                <CalendarDays className="h-4 w-4 mr-2" />
+                Semua Tanggal
               </Button>
               <Button variant="outline" onClick={exportExcel}>
                 <FileSpreadsheet className="h-4 w-4 mr-2" />
@@ -516,7 +549,20 @@ function RecordsSection(props: RecordsSectionProps) {
               ) : visibleRows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-8 text-slate-500">
-                    Tidak ada data {label.toLowerCase()} pada periode ini.
+                    <div>Tidak ada data {label.toLowerCase()} pada periode ini.</div>
+                    {(filter.startDate || filter.endDate) && (
+                      <div className="mt-1 text-xs text-slate-400">
+                        Coba perluas rentang tanggal atau{' '}
+                        <button
+                          type="button"
+                          className="font-medium text-blue-600 underline hover:text-blue-700"
+                          onClick={() => setFilter({ startDate: '', endDate: '' })}
+                        >
+                          tampilkan semua tanggal
+                        </button>
+                        . Transaksi yang tanggalnya di luar periode tidak akan tampil.
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -554,7 +600,9 @@ function RecordsSection(props: RecordsSectionProps) {
 
           <div className="text-sm text-slate-500">
             Menampilkan {visibleRows.length} dari {rows.length} data
-            {filter.startDate || filter.endDate ? ` • periode ${formatDate(filter.startDate)} s/d ${formatDate(filter.endDate)}` : ''}
+            {filter.startDate || filter.endDate
+              ? ` • periode ${filter.startDate ? formatDate(filter.startDate) : 'awal'} s/d ${filter.endDate ? formatDate(filter.endDate) : 'akhir'}`
+              : ' • semua tanggal'}
           </div>
         </CardContent>
       </Card>

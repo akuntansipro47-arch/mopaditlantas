@@ -95,6 +95,31 @@ const TABLE_OF: Record<CashKind, string> = {
   payment: 'cash_payments',
 };
 
+// Geser tanggal input (YYYY-MM-DD) sejumlah hari, aman dari timezone.
+function shiftDateInput(value: string, deltaDays: number): string {
+  if (!value) return '';
+  const d = new Date(`${value}T00:00:00`);
+  if (!Number.isFinite(d.getTime())) return value;
+  d.setDate(d.getDate() + deltaDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+// Ambil tanggal lokal (YYYY-MM-DD) dari nilai DATE maupun timestamp.
+function localDay(value: any): string {
+  const s = String(value ?? '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  if (!Number.isFinite(d.getTime())) return s.slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 const ENTRY_TYPE_OF: Record<CashKind, string> = {
   receipt: 'CASH_RECEIPT',
   payment: 'CASH_PAYMENT',
@@ -149,17 +174,20 @@ export async function fetchCashRecords(
   const dateCol = kind === 'receipt' ? 'receipt_date' : 'payment_date';
   const noCol = kind === 'receipt' ? 'receipt_no' : 'payment_no';
 
-  const { data, error } = await supabase
-    .from(table)
-    .select('*')
-    .gte(dateCol, startDate)
-    .lte(dateCol, endDate)
+  // Toleransi ±1 hari pada query SQL agar transaksi tetap terbaca walau kolom
+  // tanggal bertipe timestamp/timezone. Penyaringan tanggal sesungguhnya
+  // dilakukan setelah data diambil, memakai tanggal lokal.
+  let query: any = supabase.from(table).select('*');
+  if (startDate) query = query.gte(dateCol, shiftDateInput(startDate, -1));
+  if (endDate) query = query.lte(dateCol, `${shiftDateInput(endDate, 1)}T23:59:59.999`);
+
+  const { data, error } = await query
     .order(dateCol, { ascending: false })
     .order('created_at', { ascending: false });
 
   if (error) throw new Error(error.message || 'Gagal memuat data transaksi');
 
-  return ((data || []) as any[]).map((r) => ({
+  const rows = ((data || []) as any[]).map((r) => ({
     id: r.id,
     no: String(r[noCol] || ''),
     date: String(r[dateCol] || ''),
@@ -172,6 +200,13 @@ export async function fetchCashRecords(
     created_at: r.created_at,
     created_by: r.created_by,
   }));
+
+  return rows.filter((r) => {
+    const day = localDay(r.date);
+    if (startDate && day < startDate) return false;
+    if (endDate && day > endDate) return false;
+    return true;
+  });
 }
 
 // ------------------------------------------------------------
