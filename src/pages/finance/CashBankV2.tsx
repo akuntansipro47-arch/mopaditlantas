@@ -24,6 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 import { hasMenuAccess } from '@/lib/permissions';
 import { logActivity } from '@/lib/activityLog';
 import { useRealtimeRefetch } from '@/hooks/useRealtimeRefetch';
+import { isDemoMode } from '@/lib/demoSupabase';
 import {
   type BankBookRow,
   type CashAccount,
@@ -140,6 +141,14 @@ export default function CashBankV2() {
           Penerimaan non-operasional, pembayaran biaya operasional, dan rekapitulasi mutasi kas/bank otomatis.
         </p>
       </div>
+
+      {isDemoMode() && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+          <b>Mode DEMO aktif.</b> Semua transaksi (tambah/edit/hapus) hanya disimpan di browser ini
+          (localStorage), <b>tidak</b> tersimpan ke database Supabase. Login dengan akun non-DEMO agar
+          perubahan tersimpan permanen.
+        </div>
+      )}
 
       <Tabs defaultValue="receipts">
         <TabsList>
@@ -376,7 +385,7 @@ function RecordsSection(props: RecordsSectionProps) {
       }
       setSaving(true);
       try {
-        await updateCashEntry(kind, editing.id, input);
+        const res = await updateCashEntry(kind, editing.id, input);
         await logActivity({
           action: 'UPDATE',
           module: 'kas_bank',
@@ -389,9 +398,19 @@ function RecordsSection(props: RecordsSectionProps) {
             amount: input.amount,
             cash_account_id: input.cashAccountId,
             account_id: input.accountId,
+            journal_updated: res.journalUpdated,
           },
         });
-        toast.success(`${label} ${editing.no} berhasil diperbarui`);
+        if (res.journalUpdated) {
+          toast.success(
+            `${label} ${editing.no} tersimpan di database — jurnal & Buku Bank ikut diperbarui.`,
+          );
+        } else {
+          toast.warning(
+            `${label} ${editing.no} tersimpan, tetapi jurnal Buku Bank tidak ditemukan. ` +
+              'Jalankan migrasi 20261209_cash_bank_edit_delete.sql lalu edit ulang agar Buku Bank ikut sinkron.',
+          );
+        }
         setEditing(null);
         setFormOpen(false);
         syncFilterToDate(input.date);
@@ -524,7 +543,7 @@ function RecordsSection(props: RecordsSectionProps) {
           account_id: deleteTarget.account_id,
         },
       });
-      toast.success(`${label} ${deleteTarget.no} berhasil dihapus`);
+      toast.success(`${label} ${deleteTarget.no} dihapus permanen dari database (termasuk jurnal Buku Bank)`);
       setDeleteTarget(null);
       load();
     } catch (e: any) {

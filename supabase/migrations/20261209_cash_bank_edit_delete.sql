@@ -1,14 +1,16 @@
 -- ============================================================
--- MODUL KAS/BANK — EDIT & HAPUS TRANSAKSI
--- Tanggal: 2026-12-09
+-- MODUL KAS/BANK — EDIT & HAPUS TRANSAKSI (ATOMIK)
+-- Tanggal: 2026-12-09 (revisi 2)
 --
--- Menambah RPC atomik:
+-- RPC:
 --   update_cash_receipt / update_cash_payment
 --   delete_cash_receipt / delete_cash_payment
 --
--- Frontend tetap memiliki fallback bila RPC ini belum dijalankan,
--- tetapi RPC direkomendasikan agar perubahan sub-ledger + jurnal
--- selalu konsisten (atomik).
+-- Revisi ini menangani jurnal lama yang belum terhubung lewat kolom
+-- `reference`: jurnal dicari berdasarkan reference ATAU (reference
+-- kosong DAN voucher_no sama). Setelah ditemukan, jurnal langsung
+-- dinormalisasi (entry_type + reference + source_table) sehingga
+-- Buku Bank ikut berubah dan edit/hapus berikutnya tetap konsisten.
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -29,10 +31,10 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_id     uuid;
-  v_je     uuid;
-  v_cash   RECORD;
-  v_contra RECORD;
+  v_no       text;
+  v_je       uuid;
+  v_cash     RECORD;
+  v_contra   RECORD;
 BEGIN
   IF p_id IS NULL THEN
     RAISE EXCEPTION 'ID transaksi tidak valid.';
@@ -45,6 +47,13 @@ BEGIN
   END IF;
   IF p_description IS NULL OR char_length(btrim(p_description)) < 3 THEN
     RAISE EXCEPTION 'Uraian wajib diisi (min. 3 karakter).';
+  END IF;
+
+  SELECT receipt_no INTO v_no
+    FROM public.cash_receipts
+   WHERE id = p_id AND status = 'POSTED';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Transaksi tidak ditemukan atau sudah dibatalkan.';
   END IF;
 
   SELECT * INTO v_cash FROM public.chart_of_accounts WHERE id = p_cash_account_id;
@@ -66,6 +75,18 @@ BEGIN
     RAISE EXCEPTION 'Akun lawan tidak boleh sama dengan akun kas/bank.';
   END IF;
 
+  -- Cari jurnal: utamakan yang sudah tertaut, lalu jurnal lama
+  -- (reference kosong) dengan nomor bukti yang sama.
+  SELECT id INTO v_je
+    FROM public.journal_entries
+   WHERE (
+           reference = p_id::text
+           OR (COALESCE(reference, '') = '' AND v_no IS NOT NULL AND voucher_no = v_no)
+         )
+     AND UPPER(COALESCE(entry_type, '')) IN ('CASH_RECEIPT', 'DEPOSIT')
+   ORDER BY (reference = p_id::text) DESC, created_at
+   LIMIT 1;
+
   UPDATE public.cash_receipts
      SET receipt_date    = p_receipt_date,
          cash_account_id = p_cash_account_id,
@@ -73,26 +94,17 @@ BEGIN
          amount          = p_amount,
          description     = btrim(p_description),
          reference_no    = NULLIF(btrim(COALESCE(p_reference_no, '')), '')
-   WHERE id = p_id
-     AND status = 'POSTED'
-  RETURNING id INTO v_id;
-
-  IF v_id IS NULL THEN
-    RAISE EXCEPTION 'Transaksi tidak ditemukan atau sudah dibatalkan.';
-  END IF;
-
-  SELECT id INTO v_je
-    FROM public.journal_entries
-   WHERE reference = p_id::text
-     AND entry_type = 'CASH_RECEIPT'
-   ORDER BY created_at
-   LIMIT 1;
+   WHERE id = p_id;
 
   IF v_je IS NOT NULL THEN
     UPDATE public.journal_entries
        SET entry_date   = p_receipt_date,
+           voucher_no   = COALESCE(NULLIF(btrim(COALESCE(voucher_no, '')), ''), v_no),
            description  = btrim(p_description),
-           total_amount = p_amount
+           total_amount = p_amount,
+           reference    = p_id::text,
+           entry_type   = 'CASH_RECEIPT',
+           source_table = 'cash_receipts'
      WHERE id = v_je;
 
     DELETE FROM public.journal_entry_items WHERE journal_entry_id = v_je;
@@ -104,7 +116,7 @@ BEGIN
       (v_je, p_account_id, 0, p_amount, btrim(p_description));
   END IF;
 
-  RETURN jsonb_build_object('id', p_id, 'status', 'UPDATED');
+  RETURN jsonb_build_object('id', p_id, 'status', 'UPDATED', 'journal_updated', v_je IS NOT NULL);
 END;
 $$;
 
@@ -126,10 +138,10 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_id     uuid;
-  v_je     uuid;
-  v_cash   RECORD;
-  v_contra RECORD;
+  v_no       text;
+  v_je       uuid;
+  v_cash     RECORD;
+  v_contra   RECORD;
 BEGIN
   IF p_id IS NULL THEN
     RAISE EXCEPTION 'ID transaksi tidak valid.';
@@ -142,6 +154,13 @@ BEGIN
   END IF;
   IF p_description IS NULL OR char_length(btrim(p_description)) < 3 THEN
     RAISE EXCEPTION 'Uraian wajib diisi (min. 3 karakter).';
+  END IF;
+
+  SELECT payment_no INTO v_no
+    FROM public.cash_payments
+   WHERE id = p_id AND status = 'POSTED';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Transaksi tidak ditemukan atau sudah dibatalkan.';
   END IF;
 
   SELECT * INTO v_cash FROM public.chart_of_accounts WHERE id = p_cash_account_id;
@@ -163,6 +182,16 @@ BEGIN
     RAISE EXCEPTION 'Akun lawan tidak boleh sama dengan akun kas/bank.';
   END IF;
 
+  SELECT id INTO v_je
+    FROM public.journal_entries
+   WHERE (
+           reference = p_id::text
+           OR (COALESCE(reference, '') = '' AND v_no IS NOT NULL AND voucher_no = v_no)
+         )
+     AND UPPER(COALESCE(entry_type, '')) IN ('CASH_PAYMENT', 'PAYMENT')
+   ORDER BY (reference = p_id::text) DESC, created_at
+   LIMIT 1;
+
   UPDATE public.cash_payments
      SET payment_date    = p_payment_date,
          cash_account_id = p_cash_account_id,
@@ -170,26 +199,17 @@ BEGIN
          amount          = p_amount,
          description     = btrim(p_description),
          reference_no    = NULLIF(btrim(COALESCE(p_reference_no, '')), '')
-   WHERE id = p_id
-     AND status = 'POSTED'
-  RETURNING id INTO v_id;
-
-  IF v_id IS NULL THEN
-    RAISE EXCEPTION 'Transaksi tidak ditemukan atau sudah dibatalkan.';
-  END IF;
-
-  SELECT id INTO v_je
-    FROM public.journal_entries
-   WHERE reference = p_id::text
-     AND entry_type = 'CASH_PAYMENT'
-   ORDER BY created_at
-   LIMIT 1;
+   WHERE id = p_id;
 
   IF v_je IS NOT NULL THEN
     UPDATE public.journal_entries
        SET entry_date   = p_payment_date,
+           voucher_no   = COALESCE(NULLIF(btrim(COALESCE(voucher_no, '')), ''), v_no),
            description  = btrim(p_description),
-           total_amount = p_amount
+           total_amount = p_amount,
+           reference    = p_id::text,
+           entry_type   = 'CASH_PAYMENT',
+           source_table = 'cash_payments'
      WHERE id = v_je;
 
     DELETE FROM public.journal_entry_items WHERE journal_entry_id = v_je;
@@ -201,7 +221,7 @@ BEGIN
       (v_je, p_cash_account_id, 0, p_amount, btrim(p_description));
   END IF;
 
-  RETURN jsonb_build_object('id', p_id, 'status', 'UPDATED');
+  RETURN jsonb_build_object('id', p_id, 'status', 'UPDATED', 'journal_updated', v_je IS NOT NULL);
 END;
 $$;
 
@@ -214,19 +234,26 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+  v_no text;
 BEGIN
   IF p_id IS NULL THEN
     RAISE EXCEPTION 'ID transaksi tidak valid.';
   END IF;
 
-  DELETE FROM public.journal_entries
-   WHERE entry_type = 'CASH_RECEIPT'
-     AND reference = p_id::text;
-
-  DELETE FROM public.cash_receipts WHERE id = p_id;
+  SELECT receipt_no INTO v_no FROM public.cash_receipts WHERE id = p_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Transaksi tidak ditemukan.';
   END IF;
+
+  DELETE FROM public.journal_entries
+   WHERE (
+           reference = p_id::text
+           OR (COALESCE(reference, '') = '' AND v_no IS NOT NULL AND voucher_no = v_no)
+         )
+     AND UPPER(COALESCE(entry_type, '')) IN ('CASH_RECEIPT', 'DEPOSIT');
+
+  DELETE FROM public.cash_receipts WHERE id = p_id;
 
   RETURN jsonb_build_object('id', p_id, 'status', 'DELETED');
 END;
@@ -241,19 +268,26 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+  v_no text;
 BEGIN
   IF p_id IS NULL THEN
     RAISE EXCEPTION 'ID transaksi tidak valid.';
   END IF;
 
-  DELETE FROM public.journal_entries
-   WHERE entry_type = 'CASH_PAYMENT'
-     AND reference = p_id::text;
-
-  DELETE FROM public.cash_payments WHERE id = p_id;
+  SELECT payment_no INTO v_no FROM public.cash_payments WHERE id = p_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Transaksi tidak ditemukan.';
   END IF;
+
+  DELETE FROM public.journal_entries
+   WHERE (
+           reference = p_id::text
+           OR (COALESCE(reference, '') = '' AND v_no IS NOT NULL AND voucher_no = v_no)
+         )
+     AND UPPER(COALESCE(entry_type, '')) IN ('CASH_PAYMENT', 'PAYMENT');
+
+  DELETE FROM public.cash_payments WHERE id = p_id;
 
   RETURN jsonb_build_object('id', p_id, 'status', 'DELETED');
 END;
