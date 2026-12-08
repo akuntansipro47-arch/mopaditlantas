@@ -107,6 +107,15 @@ function shiftDateInput(value: string, deltaDays: number): string {
   return `${y}-${m}-${day}`;
 }
 
+// Tanggal hari ini (YYYY-MM-DD) menurut waktu lokal perangkat.
+function todayInputValue(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 // Ambil tanggal lokal (YYYY-MM-DD) dari nilai DATE maupun timestamp.
 function localDay(value: any): string {
   const s = String(value ?? '').trim();
@@ -218,7 +227,7 @@ export function validateCashInput(
   accounts: CashAccount[],
 ): string | null {
   const isReceipt = kind === 'receipt';
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayInputValue();
 
   if (!input.date) return isReceipt ? 'Tanggal penerimaan wajib diisi.' : 'Tanggal pembayaran wajib diisi.';
   if (input.date > today) {
@@ -431,6 +440,140 @@ export async function voidCashEntry(kind: CashKind, id: string): Promise<void> {
   const fn = kind === 'receipt' ? 'void_cash_receipt' : 'void_cash_payment';
   const { error } = await supabase.rpc(fn, { p_id: id });
   if (error) throw new Error(error.message || 'Gagal membatalkan transaksi');
+}
+
+// ------------------------------------------------------------
+// Edit & Hapus (sub-ledger + jurnal)
+// ------------------------------------------------------------
+function isMissingRpc(error: any): boolean {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '');
+  return code === 'PGRST202' || /could not find the function|function .* does not exist|schema cache/i.test(msg);
+}
+
+async function findJournalEntries(kind: CashKind, id: string): Promise<string[]> {
+  const entryType = ENTRY_TYPE_OF[kind];
+  const { data, error } = await supabase
+    .from('journal_entries')
+    .select('id')
+    .eq('reference', id)
+    .eq('entry_type', entryType);
+  if (error) throw new Error(error.message || 'Gagal memuat jurnal transaksi');
+  return ((data || []) as any[]).map((r) => String(r.id)).filter(Boolean);
+}
+
+async function updateCashEntryFallback(
+  kind: CashKind,
+  id: string,
+  input: CashInput,
+): Promise<void> {
+  const table = TABLE_OF[kind];
+  const isReceipt = kind === 'receipt';
+  const dateCol = isReceipt ? 'receipt_date' : 'payment_date';
+
+  const { error: subErr } = await supabase
+    .from(table)
+    .update({
+      [dateCol]: input.date,
+      cash_account_id: input.cashAccountId,
+      account_id: input.accountId,
+      amount: input.amount,
+      description: String(input.description || '').trim(),
+      reference_no: String(input.referenceNo || '').trim() || null,
+    })
+    .eq('id', id)
+    .eq('status', 'POSTED');
+  if (subErr) throw new Error(subErr.message || 'Gagal memperbarui transaksi');
+
+  const entryIds = await findJournalEntries(kind, id);
+  for (const jeId of entryIds) {
+    const { error: jeErr } = await supabase
+      .from('journal_entries')
+      .update({
+        entry_date: input.date,
+        description: String(input.description || '').trim(),
+        total_amount: input.amount,
+      })
+      .eq('id', jeId);
+    if (jeErr) throw new Error(jeErr.message || 'Gagal memperbarui jurnal');
+
+    const { error: delErr } = await supabase
+      .from('journal_entry_items')
+      .delete()
+      .eq('journal_entry_id', jeId);
+    if (delErr) throw new Error(delErr.message || 'Gagal memperbarui rincian jurnal');
+
+    const desc = String(input.description || '').trim();
+    const items = isReceipt
+      ? [
+          { journal_entry_id: jeId, account_id: input.cashAccountId, debit: input.amount, credit: 0, description: desc },
+          { journal_entry_id: jeId, account_id: input.accountId, debit: 0, credit: input.amount, description: desc },
+        ]
+      : [
+          { journal_entry_id: jeId, account_id: input.accountId, debit: input.amount, credit: 0, description: desc },
+          { journal_entry_id: jeId, account_id: input.cashAccountId, debit: 0, credit: input.amount, description: desc },
+        ];
+    const { error: insErr } = await supabase.from('journal_entry_items').insert(items);
+    if (insErr) throw new Error(insErr.message || 'Gagal menyimpan rincian jurnal');
+  }
+}
+
+export async function updateCashEntry(kind: CashKind, id: string, input: CashInput): Promise<void> {
+  if (!isDemoMode()) {
+    const fn = kind === 'receipt' ? 'update_cash_receipt' : 'update_cash_payment';
+    const params: any =
+      kind === 'receipt'
+        ? {
+            p_id: id,
+            p_receipt_date: input.date,
+            p_cash_account_id: input.cashAccountId,
+            p_account_id: input.accountId,
+            p_amount: input.amount,
+            p_description: input.description,
+            p_reference_no: input.referenceNo || null,
+          }
+        : {
+            p_id: id,
+            p_payment_date: input.date,
+            p_cash_account_id: input.cashAccountId,
+            p_account_id: input.accountId,
+            p_amount: input.amount,
+            p_description: input.description,
+            p_reference_no: input.referenceNo || null,
+          };
+    const { error } = await supabase.rpc(fn as any, params as any);
+    if (!error) return;
+    if (!isMissingRpc(error)) throw new Error(error.message || 'Gagal memperbarui transaksi');
+  }
+
+  await updateCashEntryFallback(kind, id, input);
+}
+
+export async function deleteCashEntry(kind: CashKind, id: string): Promise<void> {
+  const table = TABLE_OF[kind];
+
+  if (!isDemoMode()) {
+    const fn = kind === 'receipt' ? 'delete_cash_receipt' : 'delete_cash_payment';
+    const { error } = await supabase.rpc(fn as any, { p_id: id } as any);
+    if (!error) return;
+    if (!isMissingRpc(error)) throw new Error(error.message || 'Gagal menghapus transaksi');
+  }
+
+  // Fallback: hapus jurnal (beserta rinciannya), lalu baris sub-ledger.
+  const entryIds = await findJournalEntries(kind, id);
+  if (entryIds.length > 0) {
+    const { error: itemsErr } = await supabase
+      .from('journal_entry_items')
+      .delete()
+      .in('journal_entry_id', entryIds);
+    if (itemsErr) throw new Error(itemsErr.message || 'Gagal menghapus rincian jurnal');
+
+    const { error: jeErr } = await supabase.from('journal_entries').delete().in('id', entryIds);
+    if (jeErr) throw new Error(jeErr.message || 'Gagal menghapus jurnal');
+  }
+
+  const { error: subErr } = await supabase.from(table).delete().eq('id', id);
+  if (subErr) throw new Error(subErr.message || 'Gagal menghapus transaksi');
 }
 
 // ------------------------------------------------------------

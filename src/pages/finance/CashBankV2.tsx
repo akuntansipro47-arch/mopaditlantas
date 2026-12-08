@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
-import { Ban, Eye, FileSpreadsheet, Plus, RefreshCw, Search, Upload, CalendarDays } from 'lucide-react';
+import { Ban, Eye, FileSpreadsheet, Plus, RefreshCw, Search, Upload, CalendarDays, Pencil, Trash2 } from 'lucide-react';
 import {
   formatCurrency, formatDate, getStartOfMonthInputValue, parseLocalizedNumber, toDateInputValue,
 } from '@/lib/utils';
@@ -40,6 +40,8 @@ import {
   isCashAccount,
   postCashPayment,
   postCashReceipt,
+  updateCashEntry,
+  deleteCashEntry,
   validateCashInput,
   voidCashEntry,
 } from '@/lib/cashBank';
@@ -236,6 +238,10 @@ function RecordsSection(props: RecordsSectionProps) {
   const [detailLoading, setDetailLoading] = useState(false);
   const [voidTarget, setVoidTarget] = useState<CashRecord | null>(null);
   const [voiding, setVoiding] = useState(false);
+  // Edit & Hapus
+  const [editing, setEditing] = useState<CashRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CashRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -265,6 +271,16 @@ function RecordsSection(props: RecordsSectionProps) {
     });
   }, [accounts, isReceipt]);
 
+  // Saat mengedit transaksi lama, akun lawan yang sudah terpakai tetap harus
+  // bisa dipilih walau tidak lolos filter di atas (mis. akun hutang/pinjaman).
+  const editContraOptions = useMemo(() => {
+    if (!editing) return contraOptions;
+    const current = accounts.find((a) => a.id === editing.account_id);
+    if (!current) return contraOptions;
+    if (contraOptions.some((a) => a.id === current.id)) return contraOptions;
+    return [...contraOptions, current];
+  }, [accounts, contraOptions, editing]);
+
   const visibleRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
@@ -291,6 +307,7 @@ function RecordsSection(props: RecordsSectionProps) {
   }, [formOpen, form.cashAccountId, form.date]);
 
   const openForm = () => {
+    setEditing(null);
     setForm({
       date: toDateInputValue(),
       cashAccountId: cashAccounts[0]?.id || '',
@@ -303,6 +320,30 @@ function RecordsSection(props: RecordsSectionProps) {
     setFormOpen(true);
   };
 
+  const openEdit = (record: CashRecord) => {
+    setEditing(record);
+    setForm({
+      date: toDateInputValue(record.date),
+      cashAccountId: record.cash_account_id || '',
+      accountId: record.account_id || '',
+      amount: String(record.amount ?? ''),
+      description: record.description || '',
+      referenceNo: record.reference_no || '',
+    });
+    setBalanceWarned(false);
+    setFormOpen(true);
+  };
+
+  const syncFilterToDate = (date: string) => {
+    if (!date) return;
+    if (!filter.startDate && !filter.endDate) return;
+    const newStart = filter.startDate && filter.startDate <= date ? filter.startDate : date;
+    const newEnd = filter.endDate && filter.endDate >= date ? filter.endDate : date;
+    if (newStart !== filter.startDate || newEnd !== filter.endDate) {
+      setFilter({ startDate: newStart, endDate: newEnd });
+    }
+  };
+
   const handleSave = async () => {
     const input: CashInput = {
       date: form.date,
@@ -312,6 +353,56 @@ function RecordsSection(props: RecordsSectionProps) {
       description: String(form.description || '').trim(),
       referenceNo: String(form.referenceNo || '').trim() || undefined,
     };
+
+    // Validasi dasar (dipakai untuk tambah maupun edit).
+    const basicError = !input.date
+      ? 'Tanggal wajib diisi.'
+      : input.date > today
+        ? 'Tanggal tidak boleh di masa depan.'
+        : !input.cashAccountId
+          ? 'Pilih akun kas/bank.'
+          : !input.accountId
+            ? 'Pilih akun lawan.'
+            : !(input.amount > 0)
+              ? 'Jumlah harus lebih dari Rp 0.'
+              : input.description.length < 3
+                ? 'Uraian wajib diisi (min. 3 karakter).'
+                : null;
+
+    if (editing) {
+      if (basicError) {
+        toast.error(basicError);
+        return;
+      }
+      setSaving(true);
+      try {
+        await updateCashEntry(kind, editing.id, input);
+        await logActivity({
+          action: 'UPDATE',
+          module: 'kas_bank',
+          entity_type: isReceipt ? 'cash_receipt' : 'cash_payment',
+          entity_id: editing.id,
+          details: `${label} ${editing.no} diubah senilai ${formatCurrency(input.amount)}`,
+          meta: {
+            no: editing.no,
+            date: input.date,
+            amount: input.amount,
+            cash_account_id: input.cashAccountId,
+            account_id: input.accountId,
+          },
+        });
+        toast.success(`${label} ${editing.no} berhasil diperbarui`);
+        setEditing(null);
+        setFormOpen(false);
+        syncFilterToDate(input.date);
+        load();
+      } catch (e: any) {
+        toast.error('Gagal memperbarui: ' + (e?.message || 'Unknown error'));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
 
     const err = validateCashInput(kind, input, accounts);
     if (err) {
@@ -411,6 +502,35 @@ function RecordsSection(props: RecordsSectionProps) {
       toast.error('Gagal membatalkan: ' + (e?.message || 'Unknown error'));
     } finally {
       setVoiding(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteCashEntry(kind, deleteTarget.id);
+      await logActivity({
+        action: 'DELETE',
+        module: 'kas_bank',
+        entity_type: isReceipt ? 'cash_receipt' : 'cash_payment',
+        entity_id: deleteTarget.id,
+        details: `Menghapus ${label} ${deleteTarget.no} senilai ${formatCurrency(deleteTarget.amount)}`,
+        meta: {
+          no: deleteTarget.no,
+          date: deleteTarget.date,
+          amount: deleteTarget.amount,
+          cash_account_id: deleteTarget.cash_account_id,
+          account_id: deleteTarget.account_id,
+        },
+      });
+      toast.success(`${label} ${deleteTarget.no} berhasil dihapus`);
+      setDeleteTarget(null);
+      load();
+    } catch (e: any) {
+      toast.error('Gagal menghapus: ' + (e?.message || 'Unknown error'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -586,10 +706,18 @@ function RecordsSection(props: RecordsSectionProps) {
                           <Eye className="h-4 w-4" />
                         </Button>
                         {r.status === 'POSTED' && (
-                          <Button size="sm" variant="ghost" title="Batalkan transaksi" onClick={() => setVoidTarget(r)}>
-                            <Ban className="h-4 w-4 text-red-500" />
+                          <Button size="sm" variant="ghost" title="Edit transaksi" onClick={() => openEdit(r)}>
+                            <Pencil className="h-4 w-4 text-blue-600" />
                           </Button>
                         )}
+                        {r.status === 'POSTED' && (
+                          <Button size="sm" variant="ghost" title="Batalkan transaksi (VOID)" onClick={() => setVoidTarget(r)}>
+                            <Ban className="h-4 w-4 text-amber-500" />
+                          </Button>
+                        )}
+                        <Button size="sm" variant="ghost" title="Hapus transaksi" onClick={() => setDeleteTarget(r)}>
+                          <Trash2 className="h-4 w-4 text-red-500" />
+                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -607,15 +735,26 @@ function RecordsSection(props: RecordsSectionProps) {
         </CardContent>
       </Card>
 
-      {/* Dialog Form Tambah */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+      {/* Dialog Form Tambah / Edit */}
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) setEditing(null);
+        }}
+      >
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Tambah {label} Kas/Bank</DialogTitle>
+            <DialogTitle>
+              {editing ? `Edit ${label} Kas/Bank` : `Tambah ${label} Kas/Bank`}
+              {editing ? <span className="ml-1 font-mono text-sm text-slate-500">— {editing.no}</span> : null}
+            </DialogTitle>
             <DialogDescription>
-              {isReceipt
-                ? 'Catat penerimaan non-usaha. Pelunasan piutang dicatat di modul Penjualan.'
-                : 'Catat pengeluaran untuk biaya operasional. Pelunasan hutang dagang dicatat di modul Pembelian.'}
+              {editing
+                ? `Perubahan akan memperbarui data ${label.toLowerCase()} sekaligus jurnal pembukuan terkait.`
+                : isReceipt
+                  ? 'Catat penerimaan non-usaha. Pelunasan piutang dicatat di modul Penjualan.'
+                  : 'Catat pengeluaran untuk biaya operasional. Pelunasan hutang dagang dicatat di modul Pembelian.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -674,7 +813,7 @@ function RecordsSection(props: RecordsSectionProps) {
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  {contraOptions.map((a) => (
+                  {editContraOptions.map((a) => (
                     <SelectItem key={a.id} value={a.id}>{accountLabel(a)}</SelectItem>
                   ))}
                 </SelectContent>
@@ -703,13 +842,13 @@ function RecordsSection(props: RecordsSectionProps) {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setFormOpen(false)}>Batal</Button>
+            <Button variant="outline" onClick={() => { setFormOpen(false); setEditing(null); }}>Batal</Button>
             <Button
               onClick={handleSave}
               disabled={saving || accountsLoading}
               className="bg-green-600 hover:bg-green-700 min-w-[140px]"
             >
-              {saving ? 'Memproses data...' : 'Simpan'}
+              {saving ? 'Memproses data...' : editing ? 'Simpan Perubahan' : 'Simpan'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -787,6 +926,25 @@ function RecordsSection(props: RecordsSectionProps) {
             <Button variant="outline" onClick={() => setVoidTarget(null)}>Kembali</Button>
             <Button variant="destructive" disabled={voiding} onClick={confirmVoid}>
               {voiding ? 'Memproses data...' : 'Ya, Batalkan'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Dialog Hapus */}
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Hapus {label}?</DialogTitle>
+            <DialogDescription>
+              Transaksi <b>{deleteTarget?.no}</b> senilai <b>{deleteTarget ? formatCurrency(deleteTarget.amount) : ''}</b>{' '}
+              akan <b>dihapus permanen</b> beserta jurnal pembukuannya, sehingga hilang juga dari Buku Bank. Tindakan ini
+              tercatat di log aktivitas dan tidak dapat dibatalkan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>Kembali</Button>
+            <Button variant="destructive" disabled={deleting} onClick={confirmDelete}>
+              {deleting ? 'Memproses data...' : 'Ya, Hapus Permanen'}
             </Button>
           </DialogFooter>
         </DialogContent>
