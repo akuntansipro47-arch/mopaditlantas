@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from '@/components/ui/button';
 import { Camera, ShoppingCart, PackageX, RefreshCw, ArrowRight, Loader2, CheckCircle2, BellRing } from 'lucide-react';
 
-const POPUP_INTERVAL_MS = 2 * 60 * 1000; // muncul setiap 2 menit
+const POPUP_INTERVAL_MS = 60 * 60 * 1000; // muncul setiap 1 jam
 const MIN_PHOTOS = 4;
 const LOOKBACK_DAYS = 30;
 
@@ -511,7 +511,7 @@ export function OperationalReminder() {
         )}
 
         <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="text-[9px] text-slate-400">Pengingat muncul otomatis setiap 2 menit.</span>
+          <span className="text-[9px] text-slate-400">Pengingat muncul otomatis setiap 1 jam.</span>
           <Button type="button" size="sm" className="h-6 px-3 text-[10px]" onClick={() => setOpen(false)}>
             Tutup
           </Button>
