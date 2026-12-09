@@ -227,6 +227,7 @@ function RecordsSection(props: RecordsSectionProps) {
     endDate: toDateInputValue(),
   });
   const [search, setSearch] = useState('');
+  const [accountFilter, setAccountFilter] = useState('ALL');
 
   // Form tambah
   const [formOpen, setFormOpen] = useState(false);
@@ -292,13 +293,16 @@ function RecordsSection(props: RecordsSectionProps) {
 
   const visibleRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) =>
-      r.no.toLowerCase().includes(q)
-      || String(r.description || '').toLowerCase().includes(q)
-      || String(r.reference_no || '').toLowerCase().includes(q),
-    );
-  }, [rows, search]);
+    return rows.filter((r) => {
+      if (accountFilter !== 'ALL' && String(r.cash_account_id || '') !== accountFilter) return false;
+      if (!q) return true;
+      return (
+        r.no.toLowerCase().includes(q)
+        || String(r.description || '').toLowerCase().includes(q)
+        || String(r.reference_no || '').toLowerCase().includes(q)
+      );
+    });
+  }, [rows, search, accountFilter]);
 
   const accById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
 
@@ -633,6 +637,20 @@ function RecordsSection(props: RecordsSectionProps) {
                 }}
               />
             </div>
+            <div className="space-y-1">
+              <Label>Akun Kas/Bank</Label>
+              <Select value={accountFilter} onValueChange={setAccountFilter}>
+                <SelectTrigger className="w-[220px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua akun kas/bank</SelectItem>
+                  {cashAccounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>{accountLabel(a)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="space-y-1 min-w-[220px] flex-1">
               <Label>Pencarian</Label>
               <div className="relative">
@@ -747,6 +765,7 @@ function RecordsSection(props: RecordsSectionProps) {
 
           <div className="text-sm text-slate-500">
             Menampilkan {visibleRows.length} dari {rows.length} data
+            {accountFilter !== 'ALL' ? ` • akun ${accountLabel(accById.get(accountFilter))}` : ' • semua akun'}
             {filter.startDate || filter.endDate
               ? ` • periode ${filter.startDate ? formatDate(filter.startDate) : 'awal'} s/d ${filter.endDate ? formatDate(filter.endDate) : 'akhir'}`
               : ' • semua tanggal'}
