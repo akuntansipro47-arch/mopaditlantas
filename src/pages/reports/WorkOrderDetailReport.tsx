@@ -7,8 +7,8 @@ import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
-import { formatDate, getStartOfMonthInputValue, toDateInputValue } from '@/lib/utils';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn, formatDate, getStartOfMonthInputValue, toDateInputValue } from '@/lib/utils';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
 import { matchesFreeSearch } from '@/lib/utils';
 import { fetchAllRows } from '@/lib/pagedQuery';
 import { getWorkOrderStatusBadgeClass, getWorkOrderStatusLabel, isWorkOrderDone, normalizeWorkOrderStatus } from '@/lib/workOrderRules';
@@ -784,110 +784,104 @@ const WorkOrderDetailReport = () => {
     return (
         <div className="p-4">
             <Card>
-                <CardHeader>
-                    <CardTitle>Laporan Detail Work Order</CardTitle>
+                <CardHeader className="pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <CardTitle className="text-base sm:text-lg">Laporan Detail Work Order</CardTitle>
+                        <div className="flex items-center gap-2">
+                            <Button variant="outline" size="sm" onClick={handleExport} disabled={filteredReportData.length === 0}>
+                                <Download className="mr-1.5 h-4 w-4" />
+                                Ekspor Excel
+                            </Button>
+                            <Button size="sm" onClick={fetchReportData} disabled={loading}>
+                                <RefreshCw className={cn('mr-1.5 h-4 w-4', loading && 'animate-spin')} />
+                                {loading ? 'Memuat...' : 'Refresh'}
+                            </Button>
+                        </div>
+                    </div>
                 </CardHeader>
                 <CardContent>
-                    <div className="flex flex-wrap items-end gap-4 mb-4">
+                    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2">
                         <div className="flex items-center gap-2">
-                            <div className="space-y-1">
-                                <label htmlFor="start-date" className="text-sm font-medium">Tanggal Mulai</label>
-                                <Input
-                                    id="start-date"
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
-                                    className="w-40"
-                                />
-                            </div>
-                            <div className="space-y-1">
-                                <label htmlFor="end-date" className="text-sm font-medium">Tanggal Selesai</label>
-                                <Input
-                                    id="end-date"
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => setEndDate(e.target.value)}
-                                    className="w-40"
-                                />
-                            </div>
+                            <CalendarDays className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                            <Input
+                                id="start-date"
+                                type="date"
+                                aria-label="Tanggal Mulai"
+                                value={startDate}
+                                onChange={(e) => setStartDate(e.target.value)}
+                                className="h-9 w-[150px] bg-white"
+                            />
+                            <span className="text-slate-400">–</span>
+                            <Input
+                                id="end-date"
+                                type="date"
+                                aria-label="Tanggal Selesai"
+                                value={endDate}
+                                onChange={(e) => setEndDate(e.target.value)}
+                                className="h-9 w-[150px] bg-white"
+                            />
                         </div>
-                        <div className="space-y-1">
-                            <label htmlFor="status-filter" className="text-sm font-medium">Sumber</label>
-                            <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                <SelectTrigger className="w-[220px]" id="status-filter">
-                                    <SelectValue placeholder="Pilih Status" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="semua">Semua (Estimasi vs Realisasi)</SelectItem>
-                                    <SelectItem value="realisasi">Realisasi Saja</SelectItem>
-                                </SelectContent>
-                            </Select>
+
+                        <Select value={statusFilter} onValueChange={setStatusFilter}>
+                            <SelectTrigger className="h-9 w-[180px] bg-white" id="status-filter" aria-label="Sumber">
+                                <SelectValue placeholder="Pilih Status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="semua">Semua (Estimasi vs Realisasi)</SelectItem>
+                                <SelectItem value="realisasi">Realisasi Saja</SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <Select value={woStatusFilter} onValueChange={setWoStatusFilter}>
+                            <SelectTrigger className="h-9 w-[170px] bg-white" id="wo-status-filter" aria-label="Status WO">
+                                <SelectValue placeholder="Pilih Status WO" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="semua">Semua Status WO</SelectItem>
+                                <SelectItem value="aktif">Aktif (Open / Progress)</SelectItem>
+                                <SelectItem value="OPEN">OPEN</SelectItem>
+                                <SelectItem value="IN_PROGRESS">PROGRESS</SelectItem>
+                                <SelectItem value="selesai">Selesai (Completed)</SelectItem>
+                                <SelectItem value="COMPLETED">COMPLETED</SelectItem>
+                                <SelectItem value="CANCELLED">CANCELLED</SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <Select value={vehicleGroupFilter} onValueChange={setVehicleGroupFilter}>
+                            <SelectTrigger className="h-9 w-[150px] bg-white" id="vehicle-group-filter" aria-label="Grup Kendaraan">
+                                <SelectValue placeholder="Pilih Grup" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="semua">Semua Grup</SelectItem>
+                                <SelectItem value="R4">R4</SelectItem>
+                                <SelectItem value="R2">R2</SelectItem>
+                                <SelectItem value="Lainnya">Lainnya</SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <div className="relative min-w-[200px] flex-1">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                            <Input
+                                aria-label="Cari bebas berdasarkan kolom laporan"
+                                placeholder="Cari bebas berdasarkan kolom laporan..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="h-9 bg-white pl-8"
+                            />
                         </div>
-                        <div className="space-y-1">
-                            <label htmlFor="wo-status-filter" className="text-sm font-medium">Status WO</label>
-                            <Select value={woStatusFilter} onValueChange={setWoStatusFilter}>
-                                <SelectTrigger className="w-[200px]" id="wo-status-filter">
-                                    <SelectValue placeholder="Pilih Status WO" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="semua">Semua Status WO</SelectItem>
-                                    <SelectItem value="aktif">Aktif (Open / Progress)</SelectItem>
-                                    <SelectItem value="OPEN">OPEN</SelectItem>
-                                    <SelectItem value="IN_PROGRESS">PROGRESS</SelectItem>
-                                    <SelectItem value="selesai">Selesai (Completed)</SelectItem>
-                                    <SelectItem value="COMPLETED">COMPLETED</SelectItem>
-                                    <SelectItem value="CANCELLED">CANCELLED</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-1">
-                            <label htmlFor="vehicle-group-filter" className="text-sm font-medium">Grup Kendaraan</label>
-                            <Select value={vehicleGroupFilter} onValueChange={setVehicleGroupFilter}>
-                                <SelectTrigger className="w-[180px]" id="vehicle-group-filter">
-                                    <SelectValue placeholder="Pilih Grup" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="semua">Semua Grup</SelectItem>
-                                    <SelectItem value="R4">R4</SelectItem>
-                                    <SelectItem value="R2">R2</SelectItem>
-                                    <SelectItem value="Lainnya">Lainnya</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <Button onClick={fetchReportData} disabled={loading}>
-                            {loading ? 'Memuat...' : 'Refresh'}
-                        </Button>
-                        <Button onClick={handleExport} variant="outline" disabled={filteredReportData.length === 0}>
-                            Ekspor ke Excel
-                        </Button>
                     </div>
 
-                    <div className="mb-4">
-                        <Input
-                            placeholder="Cari bebas berdasarkan kolom laporan..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="max-w-sm"
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-                        <Card className="border-slate-200">
-                            <CardHeader className="py-3">
-                                <CardTitle className="text-sm font-semibold text-slate-700">Total Pagu (Sesuai Filter)</CardTitle>
-                            </CardHeader>
-                            <CardContent className="pt-0 pb-3">
-                                <div className="text-lg font-bold">{totals.totalPagu.toLocaleString('id-ID')}</div>
-                            </CardContent>
-                        </Card>
-                        <Card className="border-slate-200">
-                            <CardHeader className="py-3">
-                                <CardTitle className="text-sm font-semibold text-slate-700">Total HPP (Sesuai Filter)</CardTitle>
-                            </CardHeader>
-                            <CardContent className="pt-0 pb-3">
-                                <div className="text-lg font-bold">{totals.totalHpp.toLocaleString('id-ID')}</div>
-                            </CardContent>
-                        </Card>
+                    <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm" title="Sesuai filter aktif">
+                        <div className="flex items-baseline gap-2">
+                            <span className="text-slate-500">Total Pagu</span>
+                            <span className="text-lg font-semibold tabular-nums">{totals.totalPagu.toLocaleString('id-ID')}</span>
+                        </div>
+                        <div className="hidden h-4 w-px bg-slate-200 sm:block" />
+                        <div className="flex items-baseline gap-2">
+                            <span className="text-slate-500">Total HPP</span>
+                            <span className="text-lg font-semibold tabular-nums">{totals.totalHpp.toLocaleString('id-ID')}</span>
+                        </div>
+                        <span className="ml-auto text-xs text-slate-400">{filteredReportData.length} work order</span>
                     </div>
 
                     <div ref={topScrollRef} className="w-full overflow-x-auto overflow-y-hidden border rounded-md mb-2">
@@ -895,10 +889,10 @@ const WorkOrderDetailReport = () => {
                     </div>
 
                     <div className="flex items-center justify-end gap-2 mb-2">
-                        <Button type="button" variant="outline" size="icon" onClick={() => scrollX(-600)}>
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => scrollX(-600)} aria-label="Geser ke kiri">
                             <ChevronLeft className="h-4 w-4" />
                         </Button>
-                        <Button type="button" variant="outline" size="icon" onClick={() => scrollX(600)}>
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => scrollX(600)} aria-label="Geser ke kanan">
                             <ChevronRight className="h-4 w-4" />
                         </Button>
                     </div>
@@ -980,10 +974,10 @@ const WorkOrderDetailReport = () => {
                     </div>
 
                     <div className="flex items-center justify-end gap-2 mt-2">
-                        <Button type="button" variant="outline" size="icon" onClick={() => scrollX(-600)}>
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => scrollX(-600)} aria-label="Geser ke kiri">
                             <ChevronLeft className="h-4 w-4" />
                         </Button>
-                        <Button type="button" variant="outline" size="icon" onClick={() => scrollX(600)}>
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => scrollX(600)} aria-label="Geser ke kanan">
                             <ChevronRight className="h-4 w-4" />
                         </Button>
                     </div>
