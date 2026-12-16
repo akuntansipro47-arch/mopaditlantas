@@ -650,15 +650,16 @@ const WorkOrderDetailReport = () => {
     };
 
     const getVehicleGroupLabel = (vehicleType: string | null | undefined, serviceGroup: string | null | undefined): string => {
-        if (serviceGroup) {
-            if (serviceGroup.toUpperCase().includes('R4')) return 'R4';
-            if (serviceGroup.toUpperCase().includes('R2')) return 'R2';
-        }
-        if (vehicleType) {
-            if (['MOBIL', 'PICKUP', 'TRUCK'].includes(vehicleType.toUpperCase())) return 'R4';
-            if (['MOTOR'].includes(vehicleType.toUpperCase())) return 'R2';
-        }
-        return 'Lainnya';
+        const classify = (value: string | null | undefined): string | null => {
+            const v = String(value || '').trim().toUpperCase();
+            if (!v) return null;
+            if (v.includes('R2_KECIL') || v.includes('R2 KECIL') || v.includes('KECIL')) return 'R2 Kecil';
+            if (v.includes('R4') || v.includes('MOBIL') || v.includes('PICKUP') || v.includes('TRUCK') || v.includes('BUS')) return 'R4';
+            if (v.includes('R2') || v.includes('MOTOR')) return 'R2';
+            return null;
+        };
+
+        return classify(serviceGroup) || classify(vehicleType) || 'Lainnya';
     };
 
     const filteredReportData = useMemo(() => {
@@ -676,6 +677,7 @@ const WorkOrderDetailReport = () => {
         if (vehicleGroupFilter !== 'semua') {
             filtered = filtered.filter(entry => {
                 const group = getVehicleGroupLabel(entry.vehicle_type, entry.service_group);
+                if (vehicleGroupFilter === 'R2') return group === 'R2' || group === 'R2 Kecil';
                 return group === vehicleGroupFilter;
             });
         }
@@ -855,6 +857,7 @@ const WorkOrderDetailReport = () => {
                                 <SelectItem value="semua">Semua Grup</SelectItem>
                                 <SelectItem value="R4">R4</SelectItem>
                                 <SelectItem value="R2">R2</SelectItem>
+                                <SelectItem value="R2 Kecil">R2 Kecil</SelectItem>
                                 <SelectItem value="Lainnya">Lainnya</SelectItem>
                             </SelectContent>
                         </Select>
