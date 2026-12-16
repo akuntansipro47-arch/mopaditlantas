@@ -55,6 +55,7 @@ const PERMISSION_GROUPS: Array<{ title: string; items: Array<{ key: string; labe
       { key: 'trans_po_delete', label: 'Purchase Order - Hapus' },
       { key: 'trans_receive', label: 'Penerimaan Barang' },
       { key: 'trans_issue', label: 'Barang Keluar' },
+      { key: 'trans_adjust', label: 'Penyesuaian Stok' },
       { key: 'trans_po_return', label: 'Retur Pembelian' },
       { key: 'trans_wo_reopen', label: 'Reopen WO (Admin)' },
     ],

@@ -26,6 +26,7 @@ import PurchaseOrderV2 from "@/pages/transactions/PurchaseOrderV2";
 import GoodsReceipt from "@/pages/transactions/GoodsReceipt";
 import GoodsIssue from "@/pages/transactions/GoodsIssue";
 import PurchaseOrderReturn from "@/pages/transactions/PurchaseOrderReturn";
+import PenyesuaianStok from "@/pages/transactions/PenyesuaianStok";
 
 // Keuangan
 import PurchasePayment from "@/pages/finance/PurchasePayment";
@@ -111,6 +112,7 @@ export default function App() {
               <Route path="/transactions/receive" element={guardByPermission(<GoodsReceipt />, ['trans_receive'])} />
               <Route path="/transactions/issue" element={guardByPermission(<GoodsIssue />, ['trans_issue'])} />
               <Route path="/transactions/po-return" element={guardByPermission(<PurchaseOrderReturn />, ['trans_po_return'])} />
+              <Route path="/transactions/adjust" element={guardByPermission(<PenyesuaianStok />, ['trans_adjust'])} />
 
               {/* Keuangan */}
               <Route path="/finance/payments" element={guardByPermission(<PurchasePayment />, ['finance_payments'])} />

@@ -113,6 +113,7 @@ const navigation: NavItem[] = [
       { name: 'Purchase Order', href: '/transactions/po', icon: ShoppingCart, key: 'trans_po' },
       { name: 'Penerimaan Barang', href: '/transactions/receive', icon: PackageCheck, key: 'trans_receive' },
       { name: 'Barang Keluar', href: '/transactions/issue', icon: PackageMinus, key: 'trans_issue' },
+      { name: 'Penyesuaian Stok', href: '/transactions/adjust', icon: PackageMinus, key: 'trans_adjust' },
       { name: 'Retur Pembelian', href: '/transactions/po-return', icon: PackageMinus, key: 'trans_po_return' }, // New Return Menu
     ]
   },
