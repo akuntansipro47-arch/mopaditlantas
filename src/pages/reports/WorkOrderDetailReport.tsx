@@ -905,7 +905,7 @@ const WorkOrderDetailReport = () => {
                             <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead className="sticky left-0 bg-white z-10 w-[200px]">No. WO</TableHead>
+                                        <TableHead className="sticky left-0 z-20 w-[200px] bg-slate-50">No. WO</TableHead>
                                         <TableHead>Tgl Masuk</TableHead>
                                         <TableHead>Nopol & Kendaraan</TableHead>
                                         <TableHead>Customer</TableHead>
@@ -934,7 +934,10 @@ const WorkOrderDetailReport = () => {
                                                     className={item && item.source === 'ESTIMATE_ONLY' ? 'bg-amber-50' : ''}
                                                 >
                                                     {itemIndex === 0 && (
-                                                        <TableCell rowSpan={rows.length} className="sticky left-0 bg-white z-10 font-medium align-top w-[200px]">
+                                                        <TableCell
+                                                            rowSpan={rows.length}
+                                                            className={`sticky left-0 z-10 w-[200px] font-medium align-top ${item && item.source === 'ESTIMATE_ONLY' ? 'bg-amber-50' : 'bg-white'}`}
+                                                        >
                                                             <div className="flex flex-col gap-1">
                                                                 <div>{entry.wo_number}</div>
                                                                 <div className={`w-fit rounded px-2 py-0.5 text-[10px] font-semibold ${getWorkOrderStatusBadgeClass(entry.status)}`}>
