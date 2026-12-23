@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { formatCurrency, formatDate, getStartOfMonthInputValue, toDateInputValue } from '@/lib/utils';
-import { Search, Wallet, RefreshCw, Edit, X, Upload, FileSpreadsheet } from 'lucide-react';
+import { Search, Wallet, RefreshCw, Edit, X, Upload, Download, FileSpreadsheet } from 'lucide-react';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -747,6 +747,97 @@ export default function PurchasePayment() {
     return invoiceNo.includes(q) || supplierName.includes(q) || poNo.includes(q) || plate.includes(q) || vehicleName.includes(q);
   });
 
+  const exportDisabled =
+    loading ||
+    (activeTab === 'history' ? filteredPaymentHistory.length === 0 : filteredInvoices.length === 0);
+
+  const handleExport = () => {
+    const isHistory = activeTab === 'history';
+    const stamp = toDateInputValue();
+
+    if (isHistory) {
+      if (filteredPaymentHistory.length === 0) {
+        toast.info('Tidak ada data riwayat pembayaran untuk diexport.');
+        return;
+      }
+      const rows = filteredPaymentHistory.map((pay) => ({
+        'Tgl. Bayar': pay.payment_date ? formatDate(pay.payment_date) : '',
+        'No. Tagihan': pay.purchase_invoices?.invoice_number || '',
+        'No. PO': pay.purchase_invoices?.purchase_orders?.po_number || '',
+        'Nopol': pay.purchase_invoices?.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.license_plate || '',
+        'Kendaraan': pay.purchase_invoices?.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.brand_type || '',
+        'Supplier': pay.purchase_invoices?.suppliers?.name || '',
+        'Akun Pembayar': pay.payment_account?.account_name || '',
+        'Metode': pay.payment_method || '',
+        'Biaya Admin': Number(pay.transfer_fee || 0),
+        'Jumlah': Number(pay.amount || 0),
+        'Catatan': pay.notes || '',
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [
+        { wch: 14 }, { wch: 22 }, { wch: 22 }, { wch: 13 }, { wch: 24 },
+        { wch: 26 }, { wch: 24 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 30 },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Riwayat Pembayaran');
+      XLSX.writeFile(wb, `Pembayaran_Hutang_Riwayat_${stamp}.xlsx`);
+      toast.success(`${rows.length} data riwayat pembayaran berhasil diexport`);
+      void logActivity({
+        action: 'AP_PAYMENT_EXPORT',
+        module: 'PURCHASE_PAYMENT',
+        details: `Export riwayat pembayaran (${rows.length} baris)`,
+        meta: { tab: 'history', rows: rows.length, start_date: dateFilter.startDate, end_date: dateFilter.endDate },
+      });
+      return;
+    }
+
+    if (filteredInvoices.length === 0) {
+      toast.info('Tidak ada data tagihan untuk diexport.');
+      return;
+    }
+    const rows = filteredInvoices.map((inv) => {
+      const poStatus = String(inv.purchase_orders?.status || '').toUpperCase();
+      const statusLabel = poStatus.startsWith('RETURNED') ? 'DIRETUR' : String(inv.status || '');
+      const total = Number(inv.total_amount || 0);
+      const paid = Number(inv.paid_amount || 0);
+      return {
+        'Nomor Tagihan': inv.invoice_number || '',
+        'No. PO': inv.purchase_orders?.po_number || '',
+        'Nopol': inv.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.license_plate || '',
+        'Kendaraan': inv.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.brand_type || '',
+        'Supplier': inv.suppliers?.name || '',
+        'Tgl. Tagihan': inv.invoice_date ? formatDate(inv.invoice_date) : '',
+        'Jatuh Tempo': inv.due_date ? formatDate(inv.due_date) : '',
+        'Total': total,
+        'Dibayar': paid,
+        'Sisa': total - paid,
+        'Status': statusLabel,
+      };
+    });
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [
+      { wch: 22 }, { wch: 22 }, { wch: 13 }, { wch: 24 }, { wch: 26 },
+      { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 12 },
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Daftar Tagihan');
+    XLSX.writeFile(wb, `Pembayaran_Hutang_Tagihan_${stamp}.xlsx`);
+    toast.success(`${rows.length} data tagihan berhasil diexport`);
+    void logActivity({
+      action: 'AP_PAYMENT_EXPORT',
+      module: 'PURCHASE_PAYMENT',
+      details: `Export daftar tagihan (${rows.length} baris)`,
+      meta: {
+        tab: 'invoices',
+        rows: rows.length,
+        search: search || null,
+        status: statusFilter,
+        start_date: dateFilter.startDate,
+        end_date: dateFilter.endDate,
+      },
+    });
+  };
+
   return (
     <div className="p-4 md:p-6">
       <Card>
@@ -805,6 +896,17 @@ export default function PurchasePayment() {
             >
               <Upload className="mr-1.5 h-3.5 w-3.5" />
               Import Pelunasan
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              disabled={exportDisabled}
+              title="Export data tab aktif ke Excel"
+              className="h-9 shrink-0 whitespace-nowrap px-2.5 text-xs"
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+              Export Excel
             </Button>
           </div>
 
