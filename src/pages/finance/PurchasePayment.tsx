@@ -716,6 +716,12 @@ export default function PurchasePayment() {
     }
   };
 
+  const getInvoiceStatusKey = (inv: any) => {
+    const poStatus = String(inv?.purchase_orders?.status || '').toUpperCase();
+    if (poStatus.startsWith('RETURNED')) return 'RETURNED';
+    return String(inv?.status || '').toUpperCase();
+  };
+
   const filteredInvoices = invoices.filter(inv => {
     const q = String(search || '').toLowerCase();
     const invPlate = String(inv.purchase_orders?.work_orders?.vehicle_entries?.vehicles?.license_plate || '').toLowerCase();
@@ -726,7 +732,7 @@ export default function PurchasePayment() {
       String(inv.suppliers?.name || '').toLowerCase().includes(q) ||
       invPlate.includes(q) ||
       invVehicleName.includes(q);
-    const matchStatus = statusFilter === 'ALL' ? true : inv.status === statusFilter;
+    const matchStatus = statusFilter === 'ALL' ? true : getInvoiceStatusKey(inv) === statusFilter;
     
     const invDate = new Date(inv.invoice_date);
     const start = new Date(dateFilter.startDate);
@@ -876,6 +882,7 @@ export default function PurchasePayment() {
                 <SelectItem value="UNPAID">Belum Dibayar</SelectItem>
                 <SelectItem value="PARTIAL">Dibayar Sebagian</SelectItem>
                 <SelectItem value="PAID">Lunas</SelectItem>
+                <SelectItem value="RETURNED">Diretur</SelectItem>
               </SelectContent>
             </Select>
             <Button 
