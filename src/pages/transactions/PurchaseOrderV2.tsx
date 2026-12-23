@@ -782,7 +782,10 @@ export default function PurchaseOrderV2() {
       return;
     }
 
-    if (poType === 'WO' && formData.work_order_id !== 'NONE') {
+    // Validasi estimasi WO hanya untuk PO baru.
+    // Saat edit PO lama, daftar item sudah dimuat dari purchase_order_items,
+    // jadi tidak boleh diblokir jika estimasi WO sudah berubah / sudah masuk PO.
+    if (!editingId && poType === 'WO' && formData.work_order_id !== 'NONE') {
       const woId = String(formData.work_order_id || '');
       const wo = workOrders.find((w: any) => String(w.id) === woId);
       const built = wo ? buildItemsFromWo(wo) : [];
