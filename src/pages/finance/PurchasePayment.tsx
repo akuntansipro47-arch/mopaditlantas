@@ -754,25 +754,30 @@ export default function PurchasePayment() {
           <CardTitle>Pembayaran Hutang Pembelian</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-            <Input 
-              placeholder="Cari No. Tagihan / No. PO / Supplier / Nopol / Nama Kendaraan..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="md:col-span-2"
-            />
+          <div className="mb-4 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
+            <div className="relative min-w-[220px] flex-1 shrink-0">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Input 
+                placeholder="Cari No. Tagihan / PO / Supplier / Nopol / Nama Kendaraan..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 pl-8 text-xs"
+              />
+            </div>
             <Input 
               type="date"
               value={dateFilter.startDate}
               onChange={(e) => setDateFilter(prev => ({...prev, startDate: e.target.value}))}
+              className="h-9 w-[138px] shrink-0 px-2 text-xs"
             />
             <Input 
               type="date"
               value={dateFilter.endDate}
               onChange={(e) => setDateFilter(prev => ({...prev, endDate: e.target.value}))}
+              className="h-9 w-[138px] shrink-0 px-2 text-xs"
             />
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger>
+              <SelectTrigger className="h-9 w-[140px] shrink-0 text-xs">
                 <SelectValue placeholder="Filter Status" />
               </SelectTrigger>
               <SelectContent>
@@ -782,27 +787,41 @@ export default function PurchasePayment() {
                 <SelectItem value="PAID">Lunas</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 mb-4">
             <Button 
               variant="outline" 
+              size="sm"
               onClick={handleSyncInvoices} 
               disabled={isSyncing}
+              className="h-9 shrink-0 whitespace-nowrap px-2.5 text-xs"
             >
-              {isSyncing ? 'Menyinkronkan...' : <RefreshCw className="mr-2 h-4 w-4" />}
+              {isSyncing ? 'Menyinkronkan...' : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
               Sinkronisasi Tagihan Lama
             </Button>
-            <Button variant="outline" onClick={() => setIsImportOpen(true)}>
-              <Upload className="mr-2 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsImportOpen(true)}
+              className="h-9 shrink-0 whitespace-nowrap px-2.5 text-xs"
+            >
+              <Upload className="mr-1.5 h-3.5 w-3.5" />
               Import Pelunasan
             </Button>
           </div>
 
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="invoices">Daftar Tagihan</TabsTrigger>
-              <TabsTrigger value="history">Riwayat Pembayaran</TabsTrigger>
+            <TabsList className="grid h-10 w-full grid-cols-2 rounded-lg bg-slate-100 p-1">
+              <TabsTrigger
+                value="invoices"
+                className="h-8 rounded-md text-xs font-semibold text-slate-600 transition-colors data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
+                Daftar Tagihan
+              </TabsTrigger>
+              <TabsTrigger
+                value="history"
+                className="h-8 rounded-md text-xs font-semibold text-slate-600 transition-colors data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
+                Riwayat Pembayaran
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="invoices">
               <div className="mt-4">
