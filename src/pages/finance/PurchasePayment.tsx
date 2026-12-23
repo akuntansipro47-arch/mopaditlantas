@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { formatCurrency, formatDate, getStartOfMonthInputValue, toDateInputValue } from '@/lib/utils';
-import { Search, Wallet, RefreshCw, Edit, X } from 'lucide-react';
+import { Search, Wallet, RefreshCw, Edit, X, Upload, FileSpreadsheet } from 'lucide-react';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -19,6 +19,17 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRealtimeRefetch } from '@/hooks/useRealtimeRefetch';
 import { logActivity } from '@/lib/activityLog';
+import * as XLSX from 'xlsx';
+import {
+  type PurchasePaymentImportAccount,
+  type PurchasePaymentImportContext,
+  type PurchasePaymentImportPlanRow,
+  type PurchasePaymentImportRawRow,
+  buildPurchasePaymentImportPlan,
+  executePurchasePaymentImport,
+  fetchPurchasePaymentImportContext,
+  parsePurchasePaymentSheet,
+} from '@/lib/purchasePaymentImport';
 
 export default function PurchasePayment() {
   const [activeTab, setActiveTab] = useState('invoices');
@@ -36,6 +47,7 @@ export default function PurchasePayment() {
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const [isPayOpen, setIsPayOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
   const [editingPayment, setEditingPayment] = useState<any>(null);
@@ -555,6 +567,7 @@ export default function PurchasePayment() {
             entry_type: 'PAYMENT',
             total_amount: cashOut,
             reference: ref,
+            source_table: 'purchase_payments',
           }])
           .select()
           .single();
@@ -771,7 +784,7 @@ export default function PurchasePayment() {
             </Select>
           </div>
 
-          <div className="flex items-center space-x-2 mb-4">
+          <div className="flex flex-wrap items-center gap-2 mb-4">
             <Button 
               variant="outline" 
               onClick={handleSyncInvoices} 
@@ -779,6 +792,10 @@ export default function PurchasePayment() {
             >
               {isSyncing ? 'Menyinkronkan...' : <RefreshCw className="mr-2 h-4 w-4" />}
               Sinkronisasi Tagihan Lama
+            </Button>
+            <Button variant="outline" onClick={() => setIsImportOpen(true)}>
+              <Upload className="mr-2 h-4 w-4" />
+              Import Pelunasan
             </Button>
           </div>
 
@@ -994,6 +1011,373 @@ export default function PurchasePayment() {
           </DialogContent>
         </Dialog>
       )}
+
+      {isImportOpen && (
+        <PaymentImportDialog
+          cashBankAccounts={cashBankAccounts}
+          expenseAccounts={expenseAccounts}
+          onClose={() => setIsImportOpen(false)}
+          onImported={() => {
+            fetchInvoices();
+            if (activeTab === 'history') fetchPaymentHistory();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+type PaymentImportDialogProps = {
+  cashBankAccounts: PurchasePaymentImportAccount[];
+  expenseAccounts: PurchasePaymentImportAccount[];
+  onClose: () => void;
+  onImported: () => void;
+};
+
+function PaymentImportDialog({
+  cashBankAccounts,
+  expenseAccounts,
+  onClose,
+  onImported,
+}: PaymentImportDialogProps) {
+  const [file, setFile] = useState<File | null>(null);
+  const [rawRows, setRawRows] = useState<PurchasePaymentImportRawRow[]>([]);
+  const [context, setContext] = useState<PurchasePaymentImportContext | null>(null);
+  const [plan, setPlan] = useState<PurchasePaymentImportPlanRow[]>([]);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [parseError, setParseError] = useState('');
+  const [result, setResult] = useState<{ success: number; failed: number } | null>(null);
+
+  const validCount = plan.filter((row) => row.valid).length;
+  const invalidCount = plan.length - validCount;
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (!/\.(xlsx|xls)$/i.test(f.name)) {
+      toast.error('File harus berformat Excel (.xlsx atau .xls)');
+      return;
+    }
+
+    setFile(f);
+    setRawRows([]);
+    setContext(null);
+    setPlan([]);
+    setParseError('');
+    setResult(null);
+    setProgress({ done: 0, total: 0 });
+    setLoadingPreview(true);
+
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try {
+        const data = new Uint8Array(ev.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true }) as unknown[][];
+        const parsed = parsePurchasePaymentSheet(matrix);
+        if (parsed.length === 0) {
+          setParseError('Tidak ada baris data yang dikenali. Pastikan baris header sesuai template (Tanggal Bayar, No. Tagihan, Jumlah, Kode Akun Kas/Bank, ...).');
+          setRawRows([]);
+          toast.error('Format kolom Excel tidak dikenali.');
+          return;
+        }
+
+        const ctx = await fetchPurchasePaymentImportContext();
+        const nextPlan = buildPurchasePaymentImportPlan(parsed, ctx);
+        setRawRows(parsed);
+        setContext(ctx);
+        setPlan(nextPlan);
+        const ok = nextPlan.filter((r) => r.valid).length;
+        toast.success(`File dimuat: ${parsed.length} baris (${ok} siap diimpor)`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setParseError('Gagal membaca file: ' + msg);
+        toast.error('Gagal membaca file: ' + msg);
+      } finally {
+        setLoadingPreview(false);
+      }
+    };
+    reader.onerror = () => {
+      setLoadingPreview(false);
+      setParseError('Gagal membaca file.');
+      toast.error('Gagal membaca file.');
+    };
+    reader.readAsArrayBuffer(f);
+  };
+
+  const downloadTemplate = () => {
+    const cashCode = String(cashBankAccounts[0]?.account_code || '1101');
+    const feeCode = String(expenseAccounts[0]?.account_code || '');
+
+    const template = [
+      {
+        'Tanggal Bayar': toDateInputValue(),
+        'No. Tagihan': 'INV-PO-CONTOH',
+        'No. PO': '',
+        'Nama Supplier': '',
+        'Jumlah': 1000000,
+        'Kode Akun Kas/Bank': cashCode,
+        'Metode': 'TRANSFER',
+        'Biaya Admin': 0,
+        'Kode Akun Biaya': feeCode,
+        'Catatan': 'Pelunasan hutang',
+      },
+    ];
+
+    const guide = [
+      ['PETUNJUK IMPORT PELUNASAN HUTANG PEMBELIAN'],
+      [''],
+      ['Kolom wajib: Tanggal Bayar, No. Tagihan (atau No. PO), Jumlah, Kode Akun Kas/Bank.'],
+      ['Jumlah: isi nominal bayar. Kosongkan untuk melunasi seluruh sisa tagihan.'],
+      ['Kode Akun Biaya: wajib diisi jika Biaya Admin lebih dari 0.'],
+      ['Metode: TRANSFER atau CASH (kosong = TRANSFER).'],
+      ['No. Tagihan dicocokkan dengan invoice_number (contoh INV-PO-...); jika kosong dicoba lewat No. PO.'],
+      ['Setiap baris membuat data purchase_payments, jurnal PAYMENT, dan memperbarui paid_amount/status purchase_invoices.'],
+      ['Nama Supplier hanya informasi / cadangan tampilan.'],
+    ];
+    const guideWs = XLSX.utils.aoa_to_sheet(guide);
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(template);
+    XLSX.utils.book_append_sheet(wb, ws, 'Template');
+    XLSX.utils.book_append_sheet(wb, guideWs, 'Petunjuk');
+
+    const refRows = [
+      ...cashBankAccounts.map((a) => ({
+        'Jenis': 'Kas/Bank',
+        'Kode Akun': a.account_code || '',
+        'Nama Akun': a.account_name || '',
+      })),
+      ...expenseAccounts.map((a) => ({
+        'Jenis': 'Akun Biaya',
+        'Kode Akun': a.account_code || '',
+        'Nama Akun': a.account_name || '',
+      })),
+    ];
+    if (refRows.length > 0) {
+      const refWs = XLSX.utils.json_to_sheet(refRows);
+      XLSX.utils.book_append_sheet(wb, refWs, 'Referensi Akun');
+    }
+
+    XLSX.writeFile(wb, 'Template_Import_Pelunasan_Hutang.xlsx');
+  };
+
+  const processImport = async () => {
+    if (!file || rawRows.length === 0 || !context || plan.length === 0) {
+      toast.error('Pilih file Excel terlebih dahulu');
+      return;
+    }
+    if (validCount === 0) {
+      toast.error('Tidak ada baris valid untuk diimpor');
+      return;
+    }
+
+    setImporting(true);
+    setProgress({ done: 0, total: validCount });
+    try {
+      const res = await executePurchasePaymentImport(plan, context, (done, total) => {
+        setProgress({ done, total });
+      });
+      setPlan(res.rows);
+      setResult({ success: res.success, failed: res.failed });
+
+      void logActivity({
+        action: 'AP_PAYMENT_IMPORT',
+        module: 'PURCHASE_PAYMENT',
+        details: `Import pelunasan: ${res.success} berhasil, ${res.failed} gagal`,
+        meta: {
+          file_name: file.name,
+          total: res.total,
+          success: res.success,
+          failed: res.failed,
+        },
+      });
+
+      if (res.success > 0) {
+        toast.success(`Import selesai: ${res.success} berhasil, ${res.failed} gagal`);
+        onImported();
+      } else {
+        toast.error(`Import selesai: ${res.success} berhasil, ${res.failed} gagal`);
+      }
+    } catch (err: unknown) {
+      toast.error('Gagal import pelunasan: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !importing) onClose(); }}>
+      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Import Pelunasan Hutang dari Excel</DialogTitle>
+          <DialogDescription>
+            Impor transaksi pelunasan sekaligus untuk semua tagihan. Setiap baris membuat data pembayaran,
+            jurnal pembayaran, dan memperbarui sisa serta status tagihan.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="file"
+              accept=".xlsx,.xls"
+              onChange={handleFileUpload}
+              disabled={importing || loadingPreview}
+              className="max-w-sm"
+            />
+            <Button type="button" variant="outline" size="sm" onClick={downloadTemplate} disabled={importing}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Unduh Template
+            </Button>
+          </div>
+
+          <div className="rounded-md border bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
+            <div>
+              Kolom wajib: <b>Tanggal Bayar</b>, <b>No. Tagihan</b> (atau <b>No. PO</b>), <b>Kode Akun Kas/Bank</b>.
+            </div>
+            <div>
+              Opsional: <b>Jumlah</b> (kosongkan = bayar penuh sisa tagihan), <b>Nama Supplier</b>, <b>Metode</b>,
+              {' '}<b>Biaya Admin</b>, <b>Kode Akun Biaya</b>, <b>Catatan</b>.
+            </div>
+          </div>
+
+          {loadingPreview && (
+            <div className="rounded-md border bg-blue-50 px-3 py-2 text-xs text-blue-700">
+              Membaca &amp; memvalidasi data...
+            </div>
+          )}
+
+          {parseError && (
+            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {parseError}
+            </div>
+          )}
+
+          {plan.length > 0 && (
+            <>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <span>File: <b>{file?.name}</b></span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                  {plan.length} baris
+                </span>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-700">
+                  {validCount} valid
+                </span>
+                {invalidCount > 0 && (
+                  <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700">
+                    {invalidCount} error
+                  </span>
+                )}
+              </div>
+
+              <div className="max-h-[320px] overflow-auto rounded-md border">
+                <Table className="[&_td]:px-2 [&_td]:py-1.5 [&_th]:h-8 [&_th]:px-2 [&_th]:text-[10px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[48px]">Baris</TableHead>
+                      <TableHead className="w-[92px]">Tanggal</TableHead>
+                      <TableHead>No. Tagihan / PO</TableHead>
+                      <TableHead>Terdeteksi</TableHead>
+                      <TableHead className="text-right">Jumlah</TableHead>
+                      <TableHead>Akun Kas/Bank</TableHead>
+                      <TableHead className="w-[190px]">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {plan.map((row) => (
+                      <TableRow
+                        key={`${row.rowNumber}-${row.raw.invoiceNo}-${row.raw.poNo}`}
+                        className={row.execStatus === 'FAILED' ? 'bg-red-50/40' : undefined}
+                      >
+                        <TableCell className="text-xs">{row.rowNumber}</TableCell>
+                        <TableCell className="text-xs whitespace-nowrap">{row.date || '-'}</TableCell>
+                        <TableCell className="text-xs">
+                          <div>{row.raw.invoiceNo || '-'}</div>
+                          {row.raw.poNo && <div className="text-[10px] text-slate-500">{row.raw.poNo}</div>}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {row.invoiceNumber ? (
+                            <>
+                              <div className="font-medium">{row.invoiceNumber}</div>
+                              <div className="text-[10px] text-slate-500">
+                                {row.poNumber || '-'}{row.supplierName ? ` • ${row.supplierName}` : ''}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="text-red-600">Tidak ditemukan</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right text-xs whitespace-nowrap">
+                          {row.amount > 0 ? formatCurrency(row.amount) : '-'}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {row.cashAccountLabel || row.raw.cashAccountRaw || '-'}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {row.execStatus === 'SUCCESS' ? (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              Berhasil
+                            </span>
+                          ) : row.execStatus === 'FAILED' ? (
+                            <div>
+                              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                                Gagal
+                              </span>
+                              {row.execError && (
+                                <div className="mt-1 whitespace-normal text-[10px] leading-snug text-red-600">
+                                  {row.execError}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                              Siap
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+
+          {importing && (
+            <div className="rounded-md border bg-blue-50 px-3 py-2 text-xs text-blue-700">
+              Memproses pelunasan {progress.done}/{progress.total}...
+            </div>
+          )}
+
+          {result && (
+            <div className="rounded-md border bg-slate-50 px-3 py-2 text-sm">
+              Hasil: <b className="text-emerald-700">{result.success} berhasil</b>,{' '}
+              <b className="text-red-600">{result.failed} gagal</b>.
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={importing}>
+            Tutup
+          </Button>
+          <Button
+            onClick={processImport}
+            disabled={importing || loadingPreview || plan.length === 0 || validCount === 0 || Boolean(result)}
+            className="min-w-[190px]"
+          >
+            {importing
+              ? `Memproses ${progress.done}/${progress.total}...`
+              : result
+                ? 'Import Selesai'
+                : `Impor Pelunasan (${validCount} baris)`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
