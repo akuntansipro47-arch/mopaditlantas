@@ -609,23 +609,23 @@ export default function PurchaseDetailReport() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Total Nilai Pembelian</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold">{formatCurrency(totalAmount)}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Total Nilai Diterima</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold">{formatCurrency(totalReceivedValue)}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Jumlah Item Barang</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold">{totalItems}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Selisih (PO - Terima)</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold">{formatCurrency(totalDiff)}</div></CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="rounded-md border bg-white px-3 py-2">
+          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Total Nilai Pembelian</div>
+          <div className="mt-0.5 text-sm font-semibold tabular-nums">{formatCurrency(totalAmount)}</div>
+        </div>
+        <div className="rounded-md border bg-white px-3 py-2">
+          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Total Nilai Diterima</div>
+          <div className="mt-0.5 text-sm font-semibold tabular-nums">{formatCurrency(totalReceivedValue)}</div>
+        </div>
+        <div className="rounded-md border bg-white px-3 py-2">
+          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Jumlah Item Barang</div>
+          <div className="mt-0.5 text-sm font-semibold tabular-nums">{totalItems}</div>
+        </div>
+        <div className="rounded-md border bg-white px-3 py-2">
+          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Selisih (PO - Terima)</div>
+          <div className="mt-0.5 text-sm font-semibold tabular-nums">{formatCurrency(totalDiff)}</div>
+        </div>
       </div>
 
       {/* Panel Ringkasan: Group Kendaraan R2/R4, Item Sejenis, Top 3 Qty Tertinggi */}
